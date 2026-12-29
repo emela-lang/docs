@@ -36,7 +36,7 @@ jobs:
       - name: Build with Astro
         # pnpm-lock.yaml を検出して pnpm でインストール・ビルドし、
         # dist/ を Pages アーティファクトとしてアップロードする。
-        uses: withastro/action@v3
+        uses: withastro/action@v6
         with:
           node-version: 22
 
