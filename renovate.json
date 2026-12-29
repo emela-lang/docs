@@ -2,5 +2,14 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "local>emela-lang/renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "pnpm で入れる依存は，major も含めて1本の PR にまとめる",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies", "devDependencies"],
+      "groupName": "pnpm dependencies",
+      "separateMajorMinor": false
+    }
   ]
 }
