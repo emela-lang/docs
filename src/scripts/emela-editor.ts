@@ -37,7 +37,7 @@ const CONTROL = new Set(['if', 'else', 'match', 'where', 'loop', 'for', 'break',
 const ERROR = new Set(['fail', 'escape']);
 const DECLARATION = new Set(['fn', 'type', 'enum', 'error', 'const', 'trait', 'impl', 'effect', 'handler', 'layer', 'import']);
 const MODIFIER = new Set(['pub', 'opaque', 'suspend']);
-const OTHER = new Set(['use', 'with', 'fails', 'uses', 'derive', 'init', 'release', 'of', 'by']);
+const OTHER = new Set(['use', 'with', 'fails', 'uses', 'derive', 'init', 'release', 'of', 'by', 'provide', 'dyn', 'scoped']);
 
 interface State {
   /** What encloses the position, innermost last: a string, or an interpolation's braces. */

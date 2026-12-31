@@ -105,7 +105,8 @@ error[E3001]: type mismatch: expected `Int`, found `String`
 | E1112 | E0149 | 無名関数を、ブロックの最後でない文として書いた。行頭の `\|\|` が前の行の続きにならないことを助言に出す | ``this anonymous function is never used`` with ``= help: a line that starts with `\|\|` starts an anonymous function; to continue the previous line with `\|\|`, enclose the expression in parentheses`` |
 | E1113 | E0152 | 式の途中の `<-`、または文 `x <- R` の右辺がエフェクトの名前でない（[字句](/reference/lexical/)）。負の数と比べたいときは `a < -b` と書く | `` `<-` can only bind an effect at the start of a statement (`x <- E`); to compare with a negative value, write `a < -b` `` / ``the right side of `<-` must be an effect`` |
 | E1116 | | 実験的（`ensure`）。`ensure` がブロックの最後の文で、後に続くものがない（[実験的な機能](/guide/experimental/)） | ``this `ensure` has nothing after it`` |
-| E1117 | | 実験的（`scoped-with`）。`scoped with` がブロックの最後の文で、本体がない（[実験的な機能](/guide/experimental/)） | ``this `scoped with` has nothing after it`` |
+| E1117 | | `scoped with` がブロックの最後の文で、本体がない（[エフェクト](/guide/effects/#入れ子を増やさずに供給する)） | ``this `scoped with` has nothing after it`` |
+| E1118 | | 後置の `?` が2つ続いている。空白を挟んで `? ?` と書く（[エラー](/guide/errors/#値と失敗を行き来する--と-)） | ``two `?` cannot be adjacent`` |
 | E1201 | E0127 | 宣言の後ろの import（[モジュール](/guide/modules/)） | `imports must come before declarations` |
 | E1202 | E0128 | 1つのバリアントで名前付きと名前なしのフィールドを混ぜた（[データ型](/guide/data/)） | `a variant cannot mix named and positional fields` |
 | E1203 | E0129 | trait の本体の導出規則（導出規則の構文が決まるまでの暫定） | `derive rules in traits are not supported yet` |
@@ -196,7 +197,7 @@ error[E3001]: type mismatch: expected `Int`, found `String`
 | E3008 | E0324 | 集合でない型引数の位置に集合を書いた | `expected a type, found a set: sets can only be passed to set type parameters` |
 | W3001 | W0304 | main の戻り値の型が `()`、`ExitCode`、Never のどれでもない（[実行時の意味](/reference/semantics/)） | ``the value of type `Int` returned by `main` is discarded`` |
 | W3002 | W0305 | fn の型引数が fn の型（引数、戻り値、`fails`、`uses`）に現れない。呼び出しで決まらないので消すか使う。言語サーバーが消す quick fix を出す（[ジェネリクス](/guide/generics/)） | ``type parameter `A` of `f` does not appear in its signature`` |
-| W3003 | | lint。公開する fn が戻り値の型、または空でない `uses` 節を省いている（[emela lint](/tools/cli/#emela-lint)） | ``public function `parse` omits `-> Int fails Bad uses { Console }` `` |
+| W3003 | | lint。公開する fn が戻り値の型か空でない `uses` 節を、または公開する `dyn handler` が空でない `fails` を省いている（[emela lint](/tools/cli/#emela-lint)） | ``public function `parse` omits `-> Int fails Bad uses { Console }` `` |
 | E3101 | E0304, E0305, E0309, E0332, E0406 | 数が合わない（型引数、呼び出しの引数、構成子のパターンのフィールド、impl の fn の引数と Trait の宣言、handler の操作の引数とエフェクトの宣言） | ``wrong number of type arguments: `List` takes 1, found 2`` / ``wrong number of arguments: `connect` takes 2, found 3`` / ``pattern `Rect` has 2 fields, found 1`` / ``wrong number of parameters: `show` of `Show` takes 1, found 2`` / ``wrong number of parameters: operation `info` takes 1, found 2`` |
 | E3102 | E0303 | match が網羅していない（[パターンマッチ](/guide/pattern-matching/)） | ``non-exhaustive match: `Rect(_, _)` not covered`` |
 | E3103 | E0306 | その名前の引数がない。引数名を持たない関数値を名前付き引数で呼んだときも含む | ``no parameter named `prot` in `connect` `` |
@@ -215,10 +216,10 @@ error[E3001]: type mismatch: expected `Int`, found `String`
 | E3201 | E0318, E0321 | 本体のエラーが宣言の E に含まれない（`-> T` の未処理のエラー、`fails` にないエラー、const の値や layer の項目の引数の失敗）。関数の値の E が、期待する関数型の E に含まれないときも含む（[エラー](/guide/errors/)） | ``unhandled error `NotFound` `` / ``error `DbError` is not declared in `fails` `` / ``error set mismatch: expected `fails {}`, found `fails Timeout` `` |
 | E3202 | E0319 | エラーの型でない値を `fail` に渡した。1つのエラーの型を表す型引数をエラーでない型で具体化した（[エラー](/guide/errors/)） | ``expected an error value, found `Int` `` |
 | E3203 | E0320 | escape の腕のパターンが変数、または `_` の腕にガードがある（[エラー](/guide/errors/)） | ``escape arms must match an error constructor or `_` `` / ``a `_` escape arm cannot have a guard`` |
-| E3204 | | 実験的（`option-error-operators`）。Option、Result、Never でない値に後置の `!` を付けた | ``cannot apply `!` to value of type `Int` `` |
-| E3205 | | 実験的（`option-error-operators`）。後置の `?` を付けた式の E に、`Option.Missing` がない | ``no error in `fails ParseError` can be escaped with `?` `` |
+| E3204 | | Option、Result、Never でない値に後置の `!` を付けた | ``cannot apply `!` to value of type `Int` `` |
+| E3205 | | 後置の `?` を付けた式の E に、`Option.Missing` がない | ``no error in `fails ParseError` can be escaped with `?` `` |
 | W3201 | W0302 | escape の腕が受けるエラーが元の式から起きない、または `_` の腕で元の式の E が空 | ``error `Timeout` is never raised here`` / `no error is raised here` |
-| W3203 | | 実験的（`option-error-operators`）。公開する fn などの E に `Option.Missing` がある | ``error `Option.Missing` is in the public signature of `primary_email` `` |
+| W3203 | | 公開する fn、`dyn handler`、操作などの E に `Option.Missing` がある | ``error `Option.Missing` is in the public signature of `primary_email` `` |
 | E3301 | E0325 | impl が、既定の実装のない Trait の関数を実装していない（[Trait](/guide/traits/)） | ``incomplete impl: missing methods `show`, `merge` `` |
 | E3302 | E0326 | 型が Trait を満たさない（`==`、大小の比較、補間、制約、derive の対象のフィールド。derive できるのは Eq、Ord、Show、Encode、Decode、ObjectKey、Shaped だけ）（[Trait](/guide/traits/)） | ``type `User` does not implement `Eq` `` |
 | E3303 | E0328 | impl の頭が、型の名前と重複のない型引数の並びになっていない | ``impl head must be a type with distinct type parameters: `List[Int]` `` |
@@ -240,38 +241,40 @@ error[E3001]: type mismatch: expected `Int`, found `String`
 | E4001 | E0404 | handler が操作か handler member を全部は実装していない（[エフェクト](/guide/effects/)） | ``handler `Half` does not implement operation `warn` `` |
 | E4002 | E0405 | handler が同じ操作か同じ handler member を2回実装した | ``operation `info` is implemented more than once`` |
 | E4003 | E0413, E0433 | ハンドラが実装できないもののハンドラを書いた（ホストのエフェクト Async と `Io`、ホスト種別、External、組み込みのエフェクト Tasks・Spawn・Semaphore・Permit・Queue・Generator・Yield、ラベル）（[中断する操作](/guide/suspend/)、[エフェクトのラベル](/guide/labels/)） | ``handler `Runtime` cannot implement `Async`: only the host provides it`` / ``handler `H` cannot implement `ProcessHost`: only the host provides it`` / ``handler `H` cannot implement `External`: only the host provides it`` / ``handler `AuditH` cannot implement label `Audit` `` |
-| E4005 | E0418 | ハンドラの値を、そのハンドラの init の外で、名前か `Self` で作った（[状態と資源](/guide/resources/)） | ``handler `Counter` can only be constructed in its own `init` `` |
+| E4005 | E0418 | ハンドラの値を、そのハンドラの init の外で、名前か `Self` で作った。`dyn handler` では `Self` でなく `provide` を書く（[状態と資源](/guide/resources/)） | ``handler `Counter` can only be constructed in its own `init` `` |
 | E4006 | E0419 | フィールドのあるハンドラに init がない（[状態と資源](/guide/resources/)） | ``handler `NoInit` has fields but no `init` `` |
 | E4007 | E0420 | release が失敗しうる（[状態と資源](/guide/resources/)） | ``` `release` of handler `Counter` cannot fail, but this may fail with error `Boom` ``` |
 | E4008 | E0423 | 型引数のあるエフェクトの型引数を書いていない（`use State`、uses 節、handler の頭、名前付きの項目 `x = E`） | ``missing type arguments for effect `State[S]` `` / ``handler `Fixed` must implement `State[S]` with concrete types`` |
 | E4009 | E0424 | エフェクトの型引数を集合として使った（組み込みのエフェクトは除く） | ``type parameter `E` of effect `Raise` is used as a set, but effect type parameters must be ordinary types`` / ``type parameter `E` of handler `Wrap` is used as a set, but handler type parameters must be ordinary types`` |
 | E4010 | E0446 | ソースで宣言したエフェクトに操作も handler member もない | ``effect `Marker` has no operations`` |
-| E4011 | E0449 | 内側のハンドラが handler member に合わない（init の引数の名前か型が違う、別のエフェクトを実装している） | ``the init of `Open` takes `(path: Int)`, but handler member `Open` of `Files` takes `(path: String)` `` |
+| E4011 | E0449 | 内側のハンドラが handler member に合わない（引数の名前か型が違う、別のエフェクトを実装している、`handler` のメンバーを `dyn handler` で、またはその逆で実装している） | ``the init of `Open` takes `(path: Int)`, but handler member `Open` of `Files` takes `(path: String)` `` |
 | E4012 | E0450, E0451 | handler の `:` の後に、同じエフェクトを2回並べた、または同じ名前の操作か handler member を持つ2つのエフェクトを並べた | ``effects `Query` and `Reader` of handler `Clash` both have `query` `` / ``effect `Audit` is listed more than once in handler `Repeated` `` |
-| E4013 | E0462 | handler の型引数が、`:` の後のエフェクト、フィールドの型、init の引数の型のどれにも現れない | ``type parameter `A` of handler `H` does not appear in its effects, fields or init parameters`` |
+| E4013 | E0462 | handler の型引数が、実装するエフェクトにも、引数かフィールドの型にも現れない | ``type parameter `A` of handler `H` does not appear in its effects, fields or init parameters`` |
 | E4014 | | ハンドラの init の中で、値をハンドラの名前で作った。`Self` と書く（[状態と資源](/guide/resources/)） | ``the value of `PostgresUsers` is made with `Self` `` |
 | E4015 | | ハンドラの名前をパターンに書いた。フィールドは `self.n` で読む | ``handler `Counter` cannot be matched by its name`` |
 | E4016 | | release が `yield` しうる（[ジェネレータと for](/guide/generators/)） | ``a release cannot `yield`, but `release` of handler `H` may`` |
 | E4017 | | 操作の実装を `suspend fn` と書いた、または `resume` を受け取った。`fn` と書き、本体の値で返す（[中断する操作](/guide/suspend/)） | ``the implementation of `wait` cannot take `resume` `` / ``the implementation of `wait` cannot be written `suspend fn` `` |
-| E4018 | | 実験的（`dyn-handler`）。`provide` を、`dyn handler` の本体の決まった位置以外に書いた（[実験的な機能](/guide/experimental/)） | `` `provide` cannot be written here: it must be in a provide position of a `dyn handler` `` |
-| E4019 | | 実験的（`dyn-handler`）。`dyn handler` の本体に、`provide` に達しないまま終わる道がある | ``this path of `dyn handler` ends without `provide` `` |
-| E4020 | | 実験的（`dyn-handler`）。1つの `provide` に `release` を2回書いた | `` `release` is written more than once in `provide` `` |
+| E4018 | | `provide` を、`dyn handler` の本体の決まった位置以外に書いた（[状態と資源](/guide/resources/#provide-を書ける位置)） | `` `provide` cannot be written here: it must be in a provide position of a `dyn handler` `` |
+| E4019 | | `dyn handler` の本体に、`provide` に達しないまま終わる道がある | ``this path of `dyn handler` ends without `provide` `` |
+| E4020 | | 1つの `provide` に `release` を2回書いた | `` `release` is written more than once in `provide` `` |
 | E4101 | E0411 | 同じ with のハンドラの依存が循環している | ``handlers depend on each other: `Stamped` -> `Ticking` -> `Stamped` `` |
 | E4102 | E0421 | layer の中で同じエフェクトを2つのハンドラが供給する、または同じハンドラを2回並べた | ``effect `Logger` is provided by both `Counter` and `Quiet` in layer `Loud` `` |
 | E4103 | E0422 | layer が互いを含む | ``layers include each other: `LoopA` -> `LoopB` -> `LoopA` `` |
-| E4104 | E0434, E0435 | init か layer の引数の過不足。引数を取るハンドラや handler member を引数なしで書いた、または引数を取らないものに引数を書いた。操作だけのハンドラに括弧を付けた（[状態と資源](/guide/resources/)） | ``handler `WorkerKv` needs arguments for its `init` `` / ``handler member `Open` needs arguments`` / ``handler `FakeKv` takes no arguments`` / ``layer `AppLive` needs arguments`` |
+| E4104 | E0434, E0435 | ハンドラか layer の引数の過不足。引数を取るハンドラや handler member を引数なしで書いた、または引数を取らないものに引数を書いた。`handler` に括弧を付けた（[状態と資源](/guide/resources/)） | ``handler `WorkerKv` needs arguments for its `init` `` / ``handler member `Open` needs arguments`` / ``handler `FakeKv` takes no arguments`` / ``layer `AppLive` needs arguments`` |
 | E4105 | E0447 | with で layer を名前に束縛した | ``layer `App` cannot be bound to a name: it provides more than one effect`` |
-| E4106 | E0448 | handler member を、with と layer の項目と init の外で開いた | ``handler member `Open` can only be opened in `with` or called in an `init` `` |
+| E4106 | E0448 | `dyn handler` か handler member を、with と layer の項目と `by` の右の外で開いた | ``handler member `Open` can only be opened in `with` or called in an `init` `` |
 | E4107 | E0459 | 型引数を持つハンドラの型引数が、with や layer の項目、`by` の右で決まらない（決まらない、本体のエフェクトの2つ以上に合う、同じ with の別の項目を上書きしうる） | ``cannot infer the type arguments of handler `Memory[S]` `` / ``cannot infer the type arguments of handler `Empty[A]`: both `State[List[Int]]` and `State[List[String]]` fit`` / ``cannot infer the type arguments of handler `InMemoryRepo[K, V]`: it may override `Repo[UserId, User]` of `AppLive` `` |
-| E4108 | | init、フィールド、release のどれかを持つハンドラ、組み込みのハンドラ、layer、handler member を、括弧なしで開いた（[状態と資源](/guide/resources/)） | ``handler `FakeKv` is opened without parentheses`` |
+| E4108 | | `dyn handler`、組み込みのハンドラ、非推奨の init、フィールド、release を持つ `handler`、layer、handler member を、括弧なしで開いた（[状態と資源](/guide/resources/)） | ``handler `FakeKv` is opened without parentheses`` |
 | E4201 | E0429 | ラベルの元のエフェクトがラベルか組み込みのエフェクト（[エフェクトのラベル](/guide/labels/)） | ``label `Nested` cannot stand for `Audit`: `Audit` is a label`` |
 | E4203 | E0431 | `X by S` の S が X のエフェクトを供給しない、能力でない値を指す、または X 自身である（[エフェクトのラベル](/guide/labels/)） | ``label `Audit` stands for `Log`, but `OtherH` provides `Other` `` / ``effect `Log` cannot be served by `n`: its type is `Int` `` / ``effect `Log` cannot be served by itself`` |
 | E4204 | E0432 | 同じ with で同じエフェクトかラベルに2回 `by` を書いた | ``label `Audit` is given a provider more than once in this `with` `` |
 | W4201 | W0401 | with の `X by S` の項目が使われない | ``label `Audit` is listed here but never used`` / ``effect `Log` is listed here but never used`` |
-| W4003 | | 実験的（`dyn-handler`）。`handler` で宣言したハンドラの操作の本体などが、ほかのエフェクトを名前で使っている | ``operation `get` uses `Logger` by name`` |
+| W4003 | | `handler` で宣言したハンドラの操作の本体などが、ほかのエフェクトを名前で使っている。`dyn handler` に書き換える（[エフェクト](/guide/effects/#dyn-handler-で実装する)） | ``operation `get` uses `Logger` by name`` |
+| W4004 | | ハンドラの非推奨の宣言。フィールド、init、release を持つ `handler`、空の括弧の付いた `handler`、括弧付きの `handler` で宣言したメンバー（[状態と資源](/guide/resources/#init-とフィールドを持つ-handler-から移る)） | ``handler `PostgresUsers` with an `init` is deprecated`` / ``handler `Empty` with empty parentheses is deprecated`` / ``handler member `Open` with parentheses is deprecated`` |
+| W4005 | | init の中で handler member を式として開いた。`dyn handler` の `provide` を囲む with で開く（[状態と資源](/guide/resources/#init-とフィールドを持つ-handler-から移る)） | ``opening handler member `Open` in an `init` is deprecated`` |
 | E4301 | E0402, E0403 | 本体の R が、宣言や文脈の許す R に含まれない（uses 節、const、layer の項目の引数、main、テスト関数、`@export` の fn）。関数の値の R が、期待する関数型の R に含まれないときも含む。task の R から来るエフェクトや、名前に束縛した項目、モジュールの External には、それぞれの注記と助言が付く（[エフェクト](/guide/effects/)） | ``effect `Logger` is not declared in `uses` `` / ``effect `Clock` is not provided in `main` `` / ``effect set mismatch: expected `uses {}`, found `uses { Logger }` `` |
 | E4302 | E0416 | Immediate を求める効果の集合が Immediate でない、または Pure を求める集合が Pure でない（[型と効果の体系](/reference/type-system/)） | ``effect `Clock` may suspend, but `R` of `update` must be `Immediate` `` |
-| E4303 | E0417 | fn の操作（suspend fn でないもの）を実装する本体の R が Immediate でなく、中断しうる呼び出しを含む。`suspend` のない handler member の init と release も同じ（[中断する操作](/guide/suspend/)） | ``calling `stamp` may suspend because it uses effect `Clock`, but operation `now` is not a `suspend fn` `` |
+| E4303 | E0417 | fn の操作（suspend fn でないもの）を実装する本体の R が Immediate でなく、中断しうる呼び出しを含む。`suspend` のない handler member の準備と release も同じ（[中断する操作](/guide/suspend/)） | ``calling `stamp` may suspend because it uses effect `Clock`, but operation `now` is not a `suspend fn` `` |
 | E4304 | E0322 | 効果の集合でない型引数に Immediate か Pure を付けた（[型と効果の体系](/reference/type-system/)） | `` `Immediate` can only constrain effect sets, but `A` is not used in `uses` `` |
 | E4401 | E0401 | 能力の値のエフェクトにその操作がない | ``effect `Logger` has no operation `infoo` `` |
 | E4402 | E0414 | ホストのエフェクト（Async、`Io`）、ホスト種別、External に `use` を付けた、または名前付きの項目 `x = E` で束縛した | `` `Async` is a host effect and cannot be used with `use` `` / `` `ProcessHost` is a host kind and cannot be used with `use` `` / `` `External` cannot be used with `use` `` / `` `Async` is a host effect and cannot be bound`` |

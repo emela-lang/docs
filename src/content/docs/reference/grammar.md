@@ -73,7 +73,7 @@ import_item  = lower_name | type_name | upper_name
 decl         = { annotation NL } [ "pub" [ "opaque" ] ] item
              | impl_decl
 item         = fn_decl | type_decl | enum_decl | error_decl | const_decl
-             | effect_decl | handler_decl | dyn_handler_decl [dyn-handler]
+             | effect_decl | handler_decl | dyn_handler_decl
              | layer_decl | trait_decl
 
 annotation   = "@" lower_name [ "(" annot_arg { "," annot_arg } ")" ]
@@ -106,21 +106,28 @@ effect_decl  = "effect" type_name [ type_params ] "{" { effect_member NL } "}"
 effect_member = op_sig | member_sig
 op_sig       = [ "suspend" ] "fn" lower_name [ type_params ] "(" [ params ] ")"
                "->" type [ "fails" error_set ]     (* type_params は組み込みのエフェクトだけ *)
-member_sig   = [ "suspend" ] "handler" type_name "(" [ params ] ")" ":" effect_ref { "+" effect_ref }
-               [ "fails" error_set ]                              (* handler メンバー *)
+member_sig   = "handler" type_name ":" effect_ref { "+" effect_ref }    (* handler メンバー *)
+             | [ "suspend" ] "dyn" "handler" type_name "(" [ params ] ")"
+               "->" effect_ref { "+" effect_ref } [ "fails" error_set ]
+             | [ "suspend" ] "handler" type_name "(" [ params ] ")" ":" effect_ref { "+" effect_ref }
+               [ "fails" error_set ]                              (* 非推奨（W4004） *)
 
 handler_decl = "handler" type_name [ type_params ] [ "(" [ fields ] ")" ]
                ":" effect_ref { "+" effect_ref } "{" { handler_item NL } "}"
+dyn_handler_decl = "dyn" "handler" type_name [ type_params ] "(" [ params ] ")"
+               "->" effect_ref { "+" effect_ref } [ "fails" error_set ] block
 effect_ref   = type_ref [ "[" type_arg { "," type_arg } "]" ]
-handler_item = "init" [ "(" [ params ] ")" ] block
-             | "release" block
+handler_item = "init" [ "(" [ params ] ")" ] block               (* 非推奨（W4004） *)
+             | "release" block                                   (* 非推奨（W4004） *)
              | "fn" lower_name "(" [ pat_param { "," pat_param } ] ")" block
              | "fn" lower_name "by" expr                          (* 委譲 *)
-             | handler_decl                                      (* 内側の handler *)
+             | "handler" type_name "{" { handler_item NL } "}"   (* handler メンバーの実装 *)
+             | "dyn" "handler" type_name "(" [ pat_param { "," pat_param } ] ")" block
+             | handler_decl                                      (* 内側の handler。非推奨の形のメンバーの実装 *)
 
 layer_decl   = "layer" type_name [ "(" [ params ] ")" ] "{" supply { sep supply } "}"
 supply       = type_ref [ "." type_name ] [ "[" type_arg { "," type_arg } "]" ] [ "(" [ args ] ")" ]
-             | lower_name "." type_name "(" [ args ] ")"          (* 能力の handler メンバー *)
+             | lower_name "." type_name [ "(" [ args ] ")" ]      (* 能力の handler メンバー *)
 
 trait_decl   = "trait" type_name [ ":" bound { "+" bound } ] "{" { trait_item NL } "}"
 trait_item   = "fn" lower_name "(" [ params ] ")" [ signature ] [ block ]
@@ -133,7 +140,7 @@ impl_param   = "self" | pat_param
 pat_param    = pattern [ ":" type ]
 ```
 
-`dyn_handler_decl` と、コメントに機能の名前がある部分は[実験的な機能](/guide/experimental/)です。`dyn handler`、`provide`、マークアップの規則はここでは省いています。仕様の文法を見てください。
+コメントに機能の名前がある部分は[実験的な機能](/guide/experimental/)です。マークアップの規則はここでは省いています。仕様の文法を見てください。
 
 宣言を一通り並べると、次のようになります。
 
@@ -179,7 +186,7 @@ fn main() {
 }
 ```
 
-effect には操作のほかに handler メンバーを宣言できます。handler メンバーは、その effect のどの handler も内側の handler として持つ handler の名前です。with の項目 `x = E.M(引数)` で開き、x はその handler の能力になります。
+effect には操作のほかに handler メンバーを宣言できます。handler メンバーは、その effect のどの handler も実装する、内側の handler の名前です。with の項目 `x = E.M(引数)` で開き、x はその handler の能力になります。
 
 ```emela check
 error Missing(path: String)
@@ -190,20 +197,16 @@ effect Lines {
 
 effect Files {
   fn exists(path: String) -> Bool
-  handler Open(path: String): Lines fails Missing
+  dyn handler Open(path: String) -> Lines fails Missing
 }
 
 handler MemoryFiles: Files {
   fn exists(path) { path == "a.txt" }
 
-  handler Open(left: Int, path: String): Lines {
-    init(path: String) {
-      if path != "a.txt" { fail Missing(path:) }
-      Self(left: 2, path:)
-    }
-
-    fn next() {
-      if self.left > 0 { Some(self.path) } else { None }
+  dyn handler Open(path) {
+    if path != "a.txt" { fail Missing(path:) }
+    provide {
+      fn next() { Some(path) }
     }
   }
 }
@@ -232,12 +235,13 @@ fn main() {
 - 1つのバリアントの中で、名前のないフィールドと名前付きのフィールドは混ぜられません（E1202）。
 - 本体のない fn_decl と、トップレベルの suspend fn は、`@external` が付いている場合にだけ許されます（E1204）。trait_item の fn は既定の実装を持たなくてよく、この制約は掛かりません。
 - `pure` を書けるのは、`@external` が付き、本体も `suspend` もない fn_decl だけです（E5005）。
-- supply に括弧を付けるかは、それが指すもので決まります。layer、ハンドラのメンバー、組み込みのハンドラ、init かフィールドか release を持つハンドラには付け（省くと E4108、引数が要るなら E4104）、ほかのハンドラと、`by` の右や名前付きの項目のエフェクトとラベルには付けません（E4104）。
+- supply に括弧を付けるかは、それが指すもので決まります。layer、`dyn handler`（メンバーを含む）、組み込みのハンドラ、非推奨の init かフィールドか release を持つ `handler` には付け（省くと E4108、引数が要るなら E4104）、ほかのハンドラと、`by` の右や名前付きの項目のエフェクトとラベルには付けません（E4104）。
 - `fails` と `uses` は文脈依存の語です。`uses` の位置に `use` と書くと E1404 で、診断が書き換えを示します。
 - annot_arg の `qualified` は `@entry` の引数にだけ書けます。
 - `opaque` は type と enum にだけ付けられます（E1205）。
-- init と layer の引数は、どれも型を付けた lower_name です。
-- 内側の handler には type_params を書けません（E1213）。
+- `dyn handler` と layer の引数は、どれも型を付けた lower_name です。
+- handler メンバーの実装には type_params を書けません（E1213）。
+- `provide { ... }` は `dyn handler` の本体の provide 位置（最後の式と、それが if、match、with、ブロックならその中の最後の式）にだけ書けます（E4018）。1つの `provide` に書ける `release` は1つです（E4020）。
 - フィールドのない type_decl は、`@external`（同梱のソースでは `@intrinsic`）が付いている場合にだけ許されます（E1204）。
 - enum_decl は1つ以上のバリアントを持ちます（E1206）。値を持たない型は Never だけです。
 - type_decl、enum_decl、error_decl の直後の改行に `derive` が続くとき、その改行は区切りにならず、derive は宣言の続きになります。間の空行とコメントだけの行は飛ばします（行の継続の判定と同じ）。`derive` は文脈依存の語なので、字句の継続規則には入れず、宣言の位置でだけ扱います。
@@ -316,7 +320,7 @@ binding    = pattern [ ":" type ] "=" expr
 effect_alias = lower_name "<-" type_ref [ "[" type_arg { "," type_arg } "]" ]
 local_fn   = "fn" lower_name "(" [ params ] ")" [ signature ] block
 ensure_stmt = "ensure" ( pattern "=" expr [ "where" expr ] | expr ) "instead" block   (* ensure *)
-scoped_with = "scoped" "with" ( with_items | "(" with_items ")" )                     (* scoped-with *)
+scoped_with = "scoped" "with" ( with_items | "(" with_items ")" )                     (* 最後の文には書けない *)
 
 expr       = "fail" expr
            | "assert" expr
@@ -334,15 +338,22 @@ unary      = ( "!" | "-" ) unary
            | lambda
            | postfix
 postfix    = primary { "(" [ args ] ")" | "." lower_name | "." type_name "(" [ args ] ")"
-                     | "?" [ type_ref "?" ] | "!" }                  (* ? と !: option-error-operators *)
-                                                     (* "." type_name は handler メンバー。init の中だけ *)
+                     | "?" [ type_ref "?" ] | "!" }
+                                                     (* "." type_name は handler メンバー。非推奨（W4005） *)
 
 primary    = literal | lower_name | upper_name | type_ref | "self" | "Self"
            | "(" ")"
            | "(" expr ")"
            | "(" expr "," expr { "," expr } ")"
            | "[" [ expr { "," expr } [ "," ".." expr ] ] "]"
-           | block | if_expr | with_expr | loop_expr
+           | block | if_expr | with_expr | loop_expr | provide_expr
+
+provide_expr = "provide" "{" { provide_item NL } "}"
+provide_item = "release" block
+             | "fn" lower_name "(" [ pat_param { "," pat_param } ] ")" block
+             | "fn" lower_name "by" expr
+             | "handler" type_name "{" { handler_item NL } "}"
+             | "dyn" "handler" type_name "(" [ pat_param { "," pat_param } ] ")" block
 
 args       = arg { "," arg } [ "," ".." expr ]
            | ".." expr
@@ -410,7 +421,9 @@ fn main() {
 - 引数の並びでは名前付き引数の後に位置引数を書けません（E1107）。
 - `X by S` の X はエフェクトかラベル、S は supply か能力の値です。能力の値は、変数か `self` か、そこからたどれるフィールドで書きます（[ラベル](/guide/labels/)）。
 - エフェクトとハンドラの型引数に集合（`{ ... }`、`E1 | E2`）を書けるのは、組み込みのもの（Tasks、Spawn、Background、Generator）だけです。
-- 式としての `Self` は handler の値で、handler の init の中でだけ、フィールドを渡して呼ぶか単独で書けます。
+- 式としての `Self` は、非推奨の init を持つ handler の値で、その init の中でだけ書けます。
+- 後置の `?` は2つ続けて書けません（E1118）。`e?A? ?B?` のように空白か括弧で分けます。
+- `scoped` は、同じ行ですぐ後に `with` が続く文の先頭でだけ scoped_with になります。ブロックの最後の文には書けません（E1117）。
 - 引数の並びの末尾の `..式` は、構成子の部分更新です（[データ](/guide/data/)）。関数の呼び出しに書くと E2111 です。`..` の後に引数を書くと E1104 です。部分更新で変えるフィールドは名前付きで書き、位置では書けません（E2112）。
 - 式の `(x)` はただの括弧で、要素1個のタプルにはなりません。
 - リストのリテラルの `..式` は末尾に1回だけ書けます。`[x, y, ..rest]` は `rest` の前に `x`、`y` を付けたリストです。`..` の後は名前に限らず任意の式でよく（`[x, ..List.tail(xs)]`）、要素なしの `[..rest]`（E1104）と、途中や複数の `..`（`[..a, ..b]`）は書けません。

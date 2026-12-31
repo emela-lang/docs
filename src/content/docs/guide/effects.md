@@ -1,21 +1,19 @@
 ---
 title: エフェクトとハンドラ
-description: effect と操作、エフェクトの別名と能力の値、with による供給、handler、R の推論
+description: effect と操作、エフェクトの別名と能力の値、with による供給、handler と dyn handler、R の推論
 ---
 
 副作用は `effect` で宣言した操作を通してしか起こせません。操作を呼ぶ関数は `x <- X` でエフェクトに名前を付け、操作の中身は `handler` が実装し、どのハンドラを使うかは呼ぶ側が `with` で決めます。関数が使うエフェクトは、エラーの E と並んで型の一部（R）になります。
 
 ```emela check
-import Std.Console.{Console, SystemConsole}
-
 effect Logger {
   fn info(msg: String) -> ()
 }
 
-handler ConsoleLogger: Logger {
+handler DebugLogger: Logger {
   fn info(msg) {
-    console <- Console
-    console.print_line("[info] #{msg}")
+    dbg(msg)
+    ()
   }
 }
 
@@ -25,8 +23,8 @@ fn greet(name: String) {
 }
 
 fn main() {
-  with SystemConsole, ConsoleLogger {
-    greet("alice") # [info] hello alice
+  with DebugLogger {
+    greet("alice") # "hello alice"
   }
 }
 ```
@@ -65,16 +63,14 @@ effect Users {
 `x <- X` は、エフェクト X の別名 x をブロックの残りで使えるようにする文です。操作は `x.op(...)` の形で呼びます。
 
 ```emela check
-import Std.Console.{Console, SystemConsole}
-
 effect Logger {
   fn info(msg: String) -> ()
 }
 
-handler ConsoleLogger: Logger {
+handler DebugLogger: Logger {
   fn info(msg) {
-    console <- Console
-    console.print_line("[info] #{msg}")
+    dbg(msg)
+    ()
   }
 }
 
@@ -90,7 +86,7 @@ fn greet(names: List[String]) {
 }
 
 fn main() {
-  with SystemConsole, ConsoleLogger {
+  with DebugLogger {
     greet(["alice", "bob"])
   }
 }
@@ -98,10 +94,10 @@ fn main() {
 
 ```console
 $ emela run main.emel
-[info] start
-[info] alice
-[info] bob
-[info] done
+"start"
+"alice"
+"bob"
+"done"
 ```
 
 - 別名は値ではありません。`log.info(...)` が、呼んだ時点で X を名前で供給している最も内側のハンドラの操作を呼び、R に X を載せます。
@@ -119,8 +115,6 @@ $ emela run main.emel
 特定のハンドラを別の関数に使わせたいときは、with の項目に名前を付けて `x = H` と書きます。x はその項目のハンドラの能力の値で、ほかの値と同じく関数の引数に渡すことも、データ構造に入れることも、関数から返すこともできます。能力の値の型は `use Db` と書きます。
 
 ```emela check
-import Std.Console.{Console, SystemConsole}
-
 effect Db {
   fn query(sql: String) -> List[String]
   fn execute(rows: List[String]) -> ()
@@ -129,16 +123,16 @@ effect Db {
 handler PrimaryDb: Db {
   fn query(sql) { ["primary row"] }
   fn execute(rows) {
-    console <- Console
-    console.print_line("primary <- #{rows}")
+    dbg(("primary", rows))
+    ()
   }
 }
 
 handler ReplicaDb: Db {
   fn query(sql) { ["replica row"] }
   fn execute(rows) {
-    console <- Console
-    console.print_line("replica <- #{rows}")
+    dbg(("replica", rows))
+    ()
   }
 }
 
@@ -147,7 +141,7 @@ fn copy(from: use Db, to: use Db) {
 }
 
 fn main() {
-  with SystemConsole, primary = PrimaryDb, replica = ReplicaDb {
+  with primary = PrimaryDb, replica = ReplicaDb {
     copy(replica, primary)
   }
 }
@@ -155,12 +149,12 @@ fn main() {
 
 ```console
 $ emela run main.emel
-primary <- ["replica row"]
+("primary", ["replica row"])
 ```
 
 レプリカから読んでプライマリに書いています。
 
-- `use Db` は型で、error のフィールド（E4411）を除いて、型を書ける場所ならどこにでも書けます。ハンドラのフィールドの型にもできます。
+- `use Db` は型で、error のフィールド（E4411）を除いて、型を書ける場所ならどこにでも書けます。`dyn handler` の引数の型にもできます。
 - 能力の値に呼べるのは、そのエフェクトの操作だけです。中身を調べる操作はなく、`==` も使えません。
 - 能力の値の操作を呼ぶと、R にはエフェクトではなくその能力そのもの（`primary`）が載ります。能力の値は、それを作った with の外へ持ち出せません。持ち出すとエラー（E4405）です（[状態と資源](/guide/resources/#能力を-with-の外へ持ち出さない)）。
 
@@ -169,16 +163,14 @@ primary <- ["replica row"]
 エフェクトの名前だけを `x = E` と書いた項目は、その場所で E を名前で供給しているハンドラを能力の値にします。新しいハンドラは作りません。
 
 ```emela check
-import Std.Console.{Console, SystemConsole}
-
 effect Logger {
   fn info(msg: String) -> ()
 }
 
-handler ConsoleLogger: Logger {
+handler DebugLogger: Logger {
   fn info(msg) {
-    console <- Console
-    console.print_line("[info] #{msg}")
+    dbg(msg)
+    ()
   }
 }
 
@@ -199,7 +191,7 @@ fn handle_short(msg: String) -> () uses { Logger } {
 }
 
 fn main() {
-  with SystemConsole, ConsoleLogger {
+  with DebugLogger {
     handle("a")
     handle_short("b")
   }
@@ -208,10 +200,10 @@ fn main() {
 
 ```console
 $ emela run main.emel
-[info] a
-[info] audit: a
-[info] b
-[info] audit: b
+"a"
+"audit: a"
+"b"
+"audit: b"
 ```
 
 x は、内側の with が同じエフェクトを上書きしても、元のハンドラを指したままです。別名の引数は、その呼び出しを `with h = Logger { audit(h, msg) }` で包むのと同じ意味なので、能力を抱えた値を返す関数には使えません（E4405）。
@@ -219,9 +211,9 @@ x は、内側の with が同じエフェクトを上書きしても、元のハ
 ## with でハンドラを供給する
 
 ```emela
-with ConsoleLogger { greet("alice") }
+with DebugLogger { greet("alice") }
 
-with SystemConsole, ConsoleLogger { greet("alice") }
+with SystemConsole, ConsoleLogger() { greet("alice") }
 ```
 
 `with H { 本体 }` は、本体の中で H が実装するエフェクトを供給し、本体の値をそのまま返します。供給したエフェクトは本体の R から消えます。H にはハンドラのほか、[layer](/guide/resources/) や、`X by S` の項目（[ラベル](/guide/labels/)）も書けます。
@@ -232,28 +224,53 @@ with SystemConsole, ConsoleLogger { greet("alice") }
 with (
   SystemConsole,
   PostgresUsers(url: db_url, pool_size: 16),
-  log = ConsoleLogger,
+  log = ConsoleLogger(),
 ) {
   run_server()
 }
 ```
 
+### 入れ子を増やさずに供給する
+
+文 `scoped with 項目` は、ブロックの残りを本体にする with です。`with 項目 { 残り }` と同じ意味で、ブロックの終わりで release します。
+
+```emela check
+import Std.Console.{Console}
+import Std.Platform.{Platform}
+import Std.State.{State}
+
+fn main() {
+  scoped with Platform()
+  scoped with hits = State(0)
+  console <- Console
+  hits.update(|n| n + 1)
+  console.print_line("#{hits.get()} hit")
+}
+```
+
+```console
+$ emela run main.emel
+1 hit
+```
+
+続けて書いたときは、後に書いたものから release します。後ろの項目の引数では、前の項目が供給するエフェクトを使えます。ブロックの最後の文には書けません（E1117）。
+
 ### 項目の括弧
 
-項目に `()` を付けるかどうかは、開くときに何かが走るかで決まります。
+項目に `()` を付けるかどうかは、項目が何を指すかで決まります。
 
 | 項目 | 括弧 | 例 |
 |---|---|---|
-| `init`、フィールド、`release` のどれかを持つハンドラ | 要る | `MemoryStore()`、`LocalDb(url: "...")` |
+| [`dyn handler`](#dyn-handler-で実装する) | 要る | `ConsoleLogger()`、`LocalDb(url: "...")` |
 | 組み込みのハンドラ | 要る | `State(0)`、`Tasks()`、`Queue(capacity: 8)` |
-| layer と、ハンドラのメンバー | 要る | `Platform()`、`Files.Open("a.txt")` |
-| 操作だけのハンドラ | 付けない | `SystemConsole`、`ConsoleLogger` |
+| layer と、`dyn handler` のメンバー | 要る | `Platform()`、`Files.Open("a.txt")` |
+| `handler` | 付けない | `SystemConsole`、`DebugLogger` |
 
-要るのに省くとエラー（E4108）で、操作だけのハンドラに付けてもエラー（E4104）です。`by` の右と layer の中の項目も同じ規則です。0.29 までは引数のない `()` を省けました。`emela lint --fix` が足します。
+要るのに省くとエラー（E4108）で、`handler` に付けてもエラー（E4104）です。`by` の右と layer の中の項目も同じ規則です。0.29 までは引数のない `()` を省けました。`emela lint --fix` が足します。
 
 ### 項目の依存と順序
 
-同じ with に並べたハンドラの依存は、同じ with の別のハンドラが満たしてかまいません。`ConsoleLogger` は Console を使いますが、同じ with の `SystemConsole` が供給するので動きます。並び順は問わず、`with ConsoleLogger, SystemConsole` でもかまいません。同じエフェクトのハンドラを2つ並べたときは後ろが優先され、前のものは初期化もされません。
+同じ with に並べたハンドラの依存は、同じ with の別のハンドラが満たしてかまいません。たとえば[下の](#dyn-handler-で実装する) `ConsoleLogger` は Console を使いますが、同じ with の `SystemConsole` が供給するので動きます。並び順は問わず、`with ConsoleLogger(), SystemConsole` でもかまいません。同じエフェクトのハンドラを2つ並べたときは後ろが優先され、前のものは初期化もされません。
 
 項目の引数は with の外で評価するので、同じ with の項目が供給するエフェクトは引数の中では使えません。
 
@@ -264,35 +281,33 @@ with (
 別名の操作は、呼んだ時点でそのエフェクトを名前で供給している最も内側の with のハンドラに届きます。同じ関数の中に該当する with がなければ、呼び出し元から渡されたものに届きます。名前を付けた項目の能力の値は、内側の with で同じエフェクトが上書きされても、その項目のハンドラを指したままです。
 
 ```emela check
-import Std.Console.{Console, SystemConsole}
-
 effect Logger {
   fn info(msg: String) -> ()
 }
 
 handler Outer: Logger {
   fn info(msg) {
-    console <- Console
-    console.print_line("outer: #{msg}")
+    dbg("outer: #{msg}")
+    ()
   }
 }
 
 handler Inner: Logger {
   fn info(msg) {
-    console <- Console
-    console.print_line("inner: #{msg}")
+    dbg("inner: #{msg}")
+    ()
   }
 }
 
 fn main() {
   log <- Logger
-  with SystemConsole, outer = Outer {
+  with outer = Outer {
     with Inner {
       log.info("a") # inner: a
       outer.info("b") # outer: b
     }
   }
-  with SystemConsole, Outer, Inner {
+  with Outer, Inner {
     log.info("c") # inner: c（後ろが優先）
   }
 }
@@ -301,29 +316,27 @@ fn main() {
 無名関数と局所の fn の中の呼び出しは、その関数を呼んだ側が供給します。関数を作った場所を囲む with は使いません。無名関数が使うエフェクトは、その型の R に残り、呼ぶ場所で供給されます。
 
 ```emela check
-import Std.Console.{Console, SystemConsole}
-
 effect Logger {
   fn info(msg: String) -> ()
 }
 
 handler Outer: Logger {
   fn info(msg) {
-    console <- Console
-    console.print_line("outer: #{msg}")
+    dbg("outer: #{msg}")
+    ()
   }
 }
 
 handler Inner: Logger {
   fn info(msg) {
-    console <- Console
-    console.print_line("inner: #{msg}")
+    dbg("inner: #{msg}")
+    ()
   }
 }
 
 fn main() {
   log <- Logger
-  with SystemConsole, Outer {
+  with Outer {
     say = |m| log.info(m) # Outer に囲まれているが、Outer は使わない
     with Inner {
       say("a") # inner: a（呼んだ場所の Logger）
@@ -373,7 +386,55 @@ fn main() {
 
 - ハンドラは `handler 名前: エフェクト` と書き、そのエフェクトのすべての操作をちょうど1回ずつ実装します。
 - 操作の引数と戻り値の型はエフェクトの宣言から決まるので、ハンドラには書きません。引数にはパターンも書けます（`fn insert((key, value)) { ... }`）。
-- 操作の本体で使うエフェクト（`ConsoleLogger` の Console など）はハンドラの依存になり、with の場所で満たします。`with ConsoleLogger { ... }` だけでは Console が R に残り、`main` ではエラーになります。
+- `handler` は、引数も状態も持たないハンドラです。引数を取る、資源を開いて閉じる、ほかのエフェクトを使うハンドラは、次の `dyn handler` で書きます。
+
+### dyn handler で実装する
+
+`dyn handler 名前(引数) -> エフェクト { 本体 }` の本体は、with に入るときに走ります。準備を済ませ、最後に `provide { ... }` で操作を渡します。操作は、引数と本体の変数をそのまま使えます。
+
+```emela check
+import Std.Console.{Console, SystemConsole}
+
+effect Logger {
+  fn info(msg: String) -> ()
+}
+
+dyn handler ConsoleLogger(prefix: String) -> Logger {
+  with console = Console {
+    provide {
+      fn info(msg) { console.print_line("[#{prefix}] #{msg}") }
+    }
+  }
+}
+
+fn greet(name: String) {
+  log <- Logger
+  log.info("hello #{name}")
+}
+
+fn main() {
+  with SystemConsole, ConsoleLogger(prefix: "info") {
+    greet("alice")
+  }
+}
+```
+
+```console
+$ emela run main.emel
+[info] hello alice
+```
+
+- 引数がなくても、宣言にも with の項目にも括弧を書きます（`dyn handler ConsoleLogger() -> Logger`、`with ConsoleLogger()`）。
+- 操作の中では、エフェクトを名前で使えません（E4301）。上のように `with console = Console { provide { ... } }` と書いて能力の値にし、それを使います。操作がどのハンドラに届くかは、with に入ったときに決まります。
+- 使うエフェクト（ここでは Console）はハンドラの依存になり、with の場所で満たします。`with ConsoleLogger(prefix: "info") { ... }` だけでは Console が R に残り、`main` ではエラーになります。
+- `Io` のようにホストが与えるものは、そのまま使えます。`dbg` や、そのモジュールの外部関数は `handler` の操作の中でも呼べます。
+- 操作の中で、ほかのエフェクトを名前で使う関数を呼ぶときは、`with Logger by log { audit(id) }` のように能力の値で供給します（[ラベル](/guide/labels/#能力の値で供給する)）。
+
+資源を閉じる `release` と、`provide` を書ける位置は[状態と資源](/guide/resources/)で扱います。
+
+:::caution[`handler` の操作でほかのエフェクトを使うのは非推奨]
+0.29 までは、`handler` の操作の中で `console <- Console` と書いて、ほかのエフェクトを名前で使っていました。0.30 では警告（W4003）になり、0.31 でエラーになる予定です。上のように `dyn handler` に書き換えます。
+:::
 
 ### 操作をほかに任せる
 
@@ -392,13 +453,15 @@ handler MemoryRepo: Repo {
   fn count() { 2 }
 }
 
-handler LoggingRepo(inner: use Repo): Repo {
-  init(inner: use Repo) { Self(inner:) }
-  fn count by self.inner.count
-  fn get(id) {
-    console <- Console
-    console.print_line("get #{id}")
-    self.inner.get(id)
+dyn handler LoggingRepo(inner: use Repo) -> Repo {
+  with console = Console {
+    provide {
+      fn count by inner.count
+      fn get(id) {
+        console.print_line("get #{id}")
+        inner.get(id)
+      }
+    }
   }
 }
 
@@ -417,17 +480,13 @@ get 1
 (2, "row 1")
 ```
 
-引数は書きません。`by` の右には、フィールドに持った能力の操作（`self.inner.count`）、値のメソッド、関数の値を書けます。
-
-フィールドを持つハンドラと、`init`、`release`、ハンドラのメンバーは[状態と資源](/guide/resources/)で扱います。
+引数は書きません。`by` の右には、能力の値の操作（`inner.count`）、値のメソッド、関数の値を書けます。
 
 ### 1つのハンドラで複数のエフェクトを実装する
 
-`handler H: A + B` と書くと、1つのハンドラで複数のエフェクトを実装できます。すべての操作が同じ `self` を共有し、init と release は1回ずつ走ります。
+`handler H: A + B` や `dyn handler H() -> A + B` と書くと、1つのハンドラで複数のエフェクトを実装できます。`dyn handler` の本体と release は1回ずつ走ります。
 
 ```emela check
-import Std.Console.{Console, SystemConsole}
-
 effect Query {
   fn query(sql: String) -> List[String]
 }
@@ -439,8 +498,8 @@ effect Execute {
 handler MemoryDb: Query + Execute {
   fn query(sql) { ["row 1", "row 2"] }
   fn execute(sql) {
-    console <- Console
-    console.print_line("execute: #{sql}")
+    dbg("execute: #{sql}")
+    ()
   }
 }
 
@@ -452,7 +511,7 @@ fn archive(db: use Query + Execute) {
 }
 
 fn main() {
-  with SystemConsole, db = MemoryDb {
+  with db = MemoryDb {
     archive(db)
   }
 }
@@ -460,7 +519,7 @@ fn main() {
 
 ```console
 $ emela run main.emel
-execute: delete 2 rows
+"execute: delete 2 rows"
 ```
 
 - 複数のエフェクトの能力の値の型は `use Query + Execute` と書きます。`with db = MemoryDb` の db がこの型です。
@@ -583,16 +642,17 @@ fn main() {
 
 ### 型引数を持つハンドラ
 
-ハンドラも名前の後ろに型引数を宣言できます。1つの定義で、どの型の Store も実装できます。
+`handler` も `dyn handler` も、名前の後ろに型引数を宣言できます。1つの定義で、どの型の Store も実装できます。
 
 ```emela check
 effect Store[S] {
   fn load() -> S
 }
 
-handler Fixed[S](value: S): Store[S] {
-  init(value: S) { Self(value:) }
-  fn load() { self.value }
+dyn handler Fixed[S](value: S) -> Store[S] {
+  provide {
+    fn load() { value }
+  }
 }
 
 fn read_both() -> (Int, String) uses { Store[Int], Store[String] } {
@@ -608,9 +668,9 @@ fn main() {
 }
 ```
 
-- 型引数は with の項目ごとに1回決まります。init の引数から推論するか、`Fixed[String](...)` のように名前の後ろに書きます。決まらないとエラー（E4107）です。
+- 型引数は with の項目ごとに1回決まります。引数から推論するか、`Fixed[String](...)` のように名前の後ろに書きます。決まらないとエラー（E4107）です。
 - 同じ with に同じハンドラを並べるとき、型引数が決まっていないと、どちらがどちらを上書きするか決められずに E4107 になります。上の例では1つ目は引数から Int に決まり、2つ目は型引数を書いています。
-- ハンドラの型引数は、コロンの後のエフェクト、フィールドの型、init の引数の型のどれかに現れなければなりません（E4013）。
+- ハンドラの型引数は、実装するエフェクトか引数の型のどれかに現れなければなりません（E4013）。
 
 ## テストでハンドラを差し替える
 

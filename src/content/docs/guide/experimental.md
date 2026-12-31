@@ -1,6 +1,6 @@
 ---
 title: 実験的な機能
-description: option-error-operators、default-arguments、ensure、scoped-with、markup、dyn-handler の使い方と有効にする方法
+description: default-arguments、ensure、markup の使い方と有効にする方法
 ---
 
 まだ安定していない機能は、名前を指定して有効にしたときだけ使えます。互換性の保証の外にあり、どの版でも変わったり取り除かれたりします。
@@ -15,58 +15,17 @@ ensure = true
 emela run --experimental-ensure main.emel   # この1回だけ有効にする
 ```
 
-0.30 で試せる機能は次の6つです。
+0.30 で試せる機能は次の3つです。
 
 | 名前 | 使えるようになるもの |
 |---|---|
-| [`option-error-operators`](#option-error-operators) | 後置の `!` と `?`、`Result` 型 |
 | [`default-arguments`](#default-arguments) | 引数の既定値 |
 | [`ensure`](#ensure) | 条件を満たさなければブロックを抜ける文 |
-| [`scoped-with`](#scoped-with) | ブロックの残りを本体にする with |
 | [`markup`](#markup) | `.emelx` ファイルのマークアップ |
-| [`dyn-handler`](#dyn-handler) | 開くときの処理を本体に書くハンドラ |
 
 - `Pome.toml` で有効にすると、その Pome のソースだけに効きます。依存する側にもされる側にも伝わりません（[プロジェクトと Pome](/tools/pome/#experimental)）。
 - 実験的な機能が出す診断には、``= note: experimental feature `ensure` `` のような行が付きます。
-- 0.29.2 で実験的な機能だった符号なし整数（`unsigned-int`）は、0.30 で安定しました。名前を書いたままだと警告（W2304）が出ます。
-
-## option-error-operators
-
-Option や Result の値と、`fail` による失敗を行き来する後置の演算子です。
-
-```emela check experimental=option-error-operators
-error Down
-
-type User(name: String, email: Option[String])
-
-fn load(id: Int) -> User fails Down {
-  if id == 1 { User(name: "alice", email: Some("a@example.com")) } else if id == 2 { User(name: "bob", email: None) } else { fail Down }
-}
-
-# None なら Option.Missing で失敗する
-fn email_of(id: Int) -> String fails Down | Option.Missing {
-  load(id).email!
-}
-
-fn main() {
-  dbg(email_of(1)? escape { Down -> None }) # Some("a@example.com")
-  dbg(email_of(2)? escape { Down -> None }) # None
-  n: Result[Int, ParseError] = Int.parse("4x")?ParseError?
-  _ = dbg(n) # Err(ParseError(input: "4x"))
-}
-```
-
-```console
-$ emela run --experimental-option-error-operators main.emel
-Some("a@example.com")
-None
-Err(ParseError(input: "4x"))
-```
-
-- `e!` は、`Some(v)` か `Ok(v)` なら `v` を取り出し、`None` なら `Option.Missing` で、`Err(e)` なら `e` で失敗します。Bool には使えません。
-- `e?` は、`!` が起こした `Option.Missing` を受けて Option に戻します。ほかのエラーはそのまま伝わります。
-- `e?T?` は、エラー `T` だけを受けて `Result[A, T]` にします。
-- 公開する関数の E に `Option.Missing` が残ると警告（W3203）になります。どの値がなかったのかが呼ぶ側に伝わらないためです。
+- 0.29.2 で実験的な機能だった[後置の `!` と `?`](/guide/errors/#値と失敗を行き来する--と-)（`option-error-operators`）と[符号なし整数](/guide/types/)（`unsigned-int`）は、0.30 で安定しました。名前を書いたままだと警告（W2304）が出ます。
 
 ## default-arguments
 
@@ -109,23 +68,6 @@ fn main() {
 - 抜けるのは書いたブロックだけです。関数の本体の一番外側に書けば関数が終わり、`if` や `with` の中に書けばそのブロックが終わります。
 - ブロックの最後の文には書けません（E1116）。
 
-## scoped-with
-
-`scoped with 項目` は、ブロックの残りを本体にする with です。入れ子を増やさずにハンドラを供給できます。
-
-```emela check experimental=scoped-with
-import Std.Console.{Console}
-import Std.Platform.{Platform}
-
-fn main() {
-  scoped with Platform()
-  console <- Console
-  console.print_line("hi")
-}
-```
-
-`with 項目 { 残り }` と同じ意味で、ブロックの終わりで release します。続けて書いたときは、後に書いたものから release します。
-
 ## markup
 
 拡張子が `.emelx` のファイルでは、関数の呼び出しの木をマークアップで書けます。タグは関数の名前、属性は名前付き引数です。
@@ -162,44 +104,3 @@ $ emela run --experimental-markup main.emelx
 - `{式}` で式を埋め込みます。文字の並びは、その場で見える関数 `text` の呼び出しになります。
 - `<>...</>` は関数 `fragment` の呼び出しです。
 - HTML の要素の関数は同梱していません。関数を用意すれば、HTML に限らずどんな木にも使えます。
-
-## dyn-handler
-
-`dyn handler` は、`init` とフィールドの代わりに、開くときの処理を本体に書き、最後に `provide { ... }` で操作を渡すハンドラです。操作は本体の変数をそのまま使えます。
-
-```emela check experimental=dyn-handler
-import Std.Console.{Console, SystemConsole}
-
-effect Store {
-  fn get(key: String) -> String
-}
-
-dyn handler PrefixStore(prefix: String) -> Store {
-  with console = Console {
-    console.print_line("open #{prefix}")
-    provide {
-      fn get(key) { "#{prefix}/#{key}" }
-      release { console.print_line("close #{prefix}") }
-    }
-  }
-}
-
-fn main() {
-  store <- Store
-  with SystemConsole, PrefixStore(prefix: "v1") {
-    _ = dbg(store.get("a"))
-  }
-}
-```
-
-```console
-$ emela run --experimental-dyn-handler main.emel
-open v1
-"v1/a"
-close v1
-```
-
-- 開くときは、引数がなくても括弧を付けます（`PrefixStore(prefix: "v1")`）。
-- 操作の中では、エフェクトを名前で使えません（E4301）。上の例のように `with console = Console { ... }` で能力の値にしてから使います。
-- エフェクトのメンバーにも `dyn handler Open(path: String) -> ReadFile` と書けます。
-- この機能を有効にしたモジュールでは、`handler` の操作の中で名前のままエフェクトを使うと警告（W4003）が出ます。

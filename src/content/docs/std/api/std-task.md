@@ -38,7 +38,7 @@ A task started by Tasks. It lives only while the capability does (`[type.rules]`
 ### Tasks
 
 ```emela
-handler Tasks[E, R]: Tasks[E, R]
+dyn handler Tasks[E, R]() -> Tasks[E, R]
 ```
 
 Provides Tasks. When the body ends, closes the tasks left and waits until they have unwound. A
@@ -60,8 +60,7 @@ The capability to start tasks whose results are not awaited. Only `Background` p
 ### Background
 
 ```emela
-handler Background[E, R]: Spawn[E, R]
-init(on_failure: fn(Cause[E]) -> () uses { R })
+dyn handler Background[E, R](on_failure: fn(Cause[E]) -> () uses { R }) -> Spawn[E, R]
 ```
 
 Provides Spawn. Its release waits until the tasks have ended, without interrupting them. A

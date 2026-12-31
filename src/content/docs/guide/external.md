@@ -84,7 +84,7 @@ suspend fn sleep_milliseconds(ms: Int) -> ()
 
 モジュールはどれもエフェクト `External` を1つ持ちます。外部関数のホストの副作用を表すエフェクトで、操作はありません。`pure fn` でない外部関数を呼ぶか関数の値として参照すると、宣言したモジュールの `External` が R に載ります。宣言に `External` は書きません。
 
-R から `External` を外すのは、そのモジュールで宣言したハンドラの init、release、操作の本体だけです。with も `main` も外しません。そのため、外部関数を呼ぶ普通の関数を書いてもかまいませんが、その関数の R にも `External` が残り、最後はそのモジュールのハンドラの中から呼ぶことになります。
+R から `External` を外すのは、そのモジュールで宣言したハンドラの中（`dyn handler` の本体、操作、release）だけです。with も `main` も外しません。そのため、外部関数を呼ぶ普通の関数を書いてもかまいませんが、その関数の R にも `External` が残り、最後はそのモジュールのハンドラの中から呼ぶことになります。
 
 ```emela check
 import Std.Console.{Console}
@@ -352,7 +352,7 @@ C に渡す String と Bytes は呼び出しの間だけ有効です（suspend f
 
 ## C のファイルを指す例
 
-`.c` のファイルを `src/` に置き、`@external type` でホストのオブジェクトを持ち回ります。init で作り、release で解放します。
+`.c` のファイルを `src/` に置き、`@external type` でホストのオブジェクトを持ち回ります。`dyn handler` の本体で作り、release で解放します。
 
 ```text
 counter/
@@ -444,18 +444,20 @@ fn counter_close(h: Handle) -> ()
 @external(c, "./counter.c", "counter_pause")
 suspend fn counter_pause(ms: Int) -> ()
 
-handler NativeCounter(handle: Handle): Counter {
-  init { Self(handle: counter_open(10)) }
-  release { counter_close(self.handle) }
+dyn handler NativeCounter(start: Int) -> Counter {
+  handle = counter_open(start)
+  provide {
+    fn bump() { counter_bump(handle) }
+    fn label(prefix) { counter_label(handle, prefix) }
+    fn pause(ms) { counter_pause(ms) }
 
-  fn bump() { counter_bump(self.handle) }
-  fn label(prefix) { counter_label(self.handle, prefix) }
-  fn pause(ms) { counter_pause(ms) }
+    release { counter_close(handle) }
+  }
 }
 
 fn main() {
   console <- Console
-  with SystemConsole, NativeCounter() {
+  with SystemConsole, NativeCounter(start: 10) {
     counter <- Counter
     counter.bump()
     counter.pause(20)

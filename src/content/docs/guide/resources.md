@@ -1,9 +1,9 @@
 ---
 title: 状態と資源
-description: フィールドを持つハンドラ、init と release、layer、State エフェクト、能力の持ち出し
+description: dyn handler で資源を開いて release で閉じる、ハンドラのメンバー、layer、State エフェクト、能力の持ち出し
 ---
 
-接続やファイルのような資源は、フィールドを持つハンドラで扱います。`init` が with に入るときに資源を開き、`release` が with を抜けるときに必ず閉じます。値は不変なので、書き換える状態は State エフェクトに置きます。
+接続やファイルのような資源は `dyn handler` で扱います。本体が with に入るときに資源を開き、`release` が with を抜けるときに必ず閉じます。値は不変なので、書き換える状態は State エフェクトに置きます。
 
 ```emela check
 import Std.Console.{Console, SystemConsole}
@@ -20,21 +20,16 @@ handler EnvConfig: Config {
   fn prefix() { "v1" }
 }
 
-handler MemoryStore(prefix: String): Store {
-  init {
-    config <- Config
-    console <- Console
+dyn handler MemoryStore() -> Store {
+  with config = Config, console = Console {
     prefix = config.prefix()
     console.print_line("open store #{prefix}")
-    Self(prefix:)
-  }
+    provide {
+      fn get(key) { "#{prefix}/#{key}" }
 
-  release {
-    console <- Console
-    console.print_line("close store #{self.prefix}")
+      release { console.print_line("close store #{prefix}") }
+    }
   }
-
-  fn get(key) { "#{self.prefix}/#{key}" }
 }
 
 fn main() {
@@ -55,11 +50,11 @@ v1/bob
 close store v1
 ```
 
-## init と release
+## 準備、provide、release
 
-状態を持つハンドラは名前の後ろにフィールドを宣言します（`handler MemoryStore(prefix: String)`）。フィールドは操作や release の中で `self.prefix` のように参照します。フィールドは不変なので、呼ぶたびに変わる状態は後で説明する State に置きます。
+`dyn handler` の本体のうち、`provide` より前を準備と呼びます。準備は with に入るときに1回走ります。`provide { ... }` は操作の実装を渡し、そこから with の本体が始まります。操作と `release` は、引数と、準備で束縛した変数をそのまま使えます。変数は不変なので、呼ぶたびに変わる状態は後で説明する State に置きます。
 
-`init` は with に入るときに1回実行され、ハンドラの値を返します。フィールドのあるハンドラには必ず書きます。`release` は with を抜けるときに1回実行され、本体が値で終わっても、エラー、defect、中断で終わっても必ず走ります。フィールドのないハンドラにも `init` と `release` を書けます。
+`release` は with を抜けるときに1回実行され、本体が値で終わっても、エラー、defect、中断で終わっても必ず走ります。片付けるものがなければ書きません。
 
 次の例では本体が `Boom` で失敗しますが、release が先に走ってから escape がエラーを受けます。
 
@@ -72,23 +67,20 @@ effect Store {
   fn get(key: String) -> String
 }
 
-handler MemoryStore(prefix: String): Store {
-  init {
-    console <- Console
+dyn handler MemoryStore(prefix: String) -> Store {
+  with console = Console {
     console.print_line("open")
-    Self(prefix: "v1")
+    provide {
+      fn get(key) { "#{prefix}/#{key}" }
+      release { console.print_line("close") }
+    }
   }
-  release {
-    console <- Console
-    console.print_line("close")
-  }
-  fn get(key) { "#{self.prefix}/#{key}" }
 }
 
 fn main() {
   console <- Console
   with SystemConsole {
-    r = with MemoryStore() {
+    r = with MemoryStore(prefix: "v1") {
       console.print_line("body")
       if True { fail Boom }
       "unreachable"
@@ -108,37 +100,66 @@ close
 recovered
 ```
 
-### ハンドラの値を作れる場所
+`dyn handler` の引数は with に入る前、with の外で評価されます。設定をエフェクトから受け取るときは、最初の例の `Config` のように準備の中で能力の値にして使います。
 
-ハンドラの値は、そのハンドラの init の中で `Self(...)` と書いて作ります。引数にはすべてのフィールドを書き、フィールドのないハンドラなら `Self` だけです。init の外では作れません。外で作れると、init と release を飛ばせてしまいます。
+### provide を書ける位置
 
-```emela check=error
-effect Counter {
-  fn next() -> Int
+`provide` は本体の最後の式に書きます。最後の式が `if`、`match`、`with`、ブロックなら、その中の最後の式に書けるので、条件によって違う実装を渡せます。
+
+```emela check
+error BadLevel(name: String)
+
+effect Logger {
+  fn info(msg: String) -> ()
 }
 
-handler Fixed(n: Int): Counter {
-  init { Self(n: 1) }
-  fn next() { self.n }
+dyn handler LevelLogger(level: String) -> Logger {
+  level match {
+    "info" -> provide {
+      fn info(msg) {
+        dbg(msg)
+        ()
+      }
+    }
+    "off" -> provide {
+      fn info(_) { () }
+    }
+    _ -> fail BadLevel(name: level)
+  }
 }
 
-fn make() { Fixed(n: 2) }
+fn greet() {
+  log <- Logger
+  log.info("hello")
+}
+
+fn main() {
+  with LevelLogger(level: "info") { greet() }
+  with LevelLogger(level: "off") { greet() }
+  with LevelLogger(level: "loud") { greet() } escape {
+    BadLevel(name:) -> {
+      dbg("bad level #{name}")
+      ()
+    }
+  }
+}
 ```
 
-```text
-handler `Fixed` can only be constructed in its own `init`
-  = help: use `with Fixed(...) { ... }`; `init` and `release` run there
+```console
+$ emela run main.emel
+"hello"
+"bad level loud"
 ```
 
-init の中でもハンドラの名前では値を作れません（E4014）。0.29 までは `Fixed(n: 1)` とも書けました。`emela lint --fix` が `Self(...)` に書き換えます。ハンドラの値をパターンで分けることもできない（E4015）ので、フィールドは `self.n` で読みます。
-
-init は引数を取れます。`init(prefix: String) { Self(prefix:) }` と書き、with では `with MemoryStore(prefix: "v1") { ... }` のように渡します。引数は with に入る前、with の外で評価されます。設定をエフェクトから受け取るときは、最初の例の `Config` のように init で別名を付けて呼びます。
+- どの道も、`provide` に着くか、`fail` のように値を返さない式で終わらなければなりません（E4019）。ほかの位置の `provide` はエラー（E4018）です。
+- 準備が失敗すると、with はそのエラーで終わります。起こすエラーは推論されます。`dyn handler LevelLogger(level: String) -> Logger fails BadLevel` と書いて固定することもでき、`pub` のハンドラで省くと lint が報告します（W3003）。
+- ハンドラを開けるのは、with と layer の項目と、`by` の右だけです。ふつうの式としては呼べないので、release を飛ばすことはできません。
 
 ### 依存と初期化の順序
 
-init、release、操作の本体で呼んだエフェクトが、そのハンドラの依存です。依存は with の外側のハンドラか、同じ with で先に初期化された名前のない項目のハンドラが満たします。`with H1, ..., Hn { 本体 }` はハンドラを依存の順に並べて init を順に実行し、本体を評価してから、逆の順に release を実行します。
+準備、release、操作が使うエフェクトが、そのハンドラの依存です。依存は with の外側のハンドラか、同じ with で先に開いた名前のない項目のハンドラが満たします。`with H1, ..., Hn { 本体 }` はハンドラを依存の順に並べて準備を順に実行し、本体を評価してから、逆の順に release を実行します。
 
-途中の init が失敗すると、初期化の済んだハンドラだけを逆順に release し、本体は評価しません。with はその init のエラーで終わるので、escape で受けられます。
+途中の準備が失敗すると、開き終えたハンドラだけを逆順に release し、本体は評価しません。with はそのエラーで終わるので、escape で受けられます。
 
 ```emela check
 import Std.Console.{Console, SystemConsole}
@@ -153,31 +174,25 @@ effect Db {
   fn query(sql: String) -> String
 }
 
-handler EnvConfig: Config {
-  init {
-    console <- Console
-    console.print_line("init config")
-    Self
+dyn handler EnvConfig() -> Config {
+  with console = Console {
+    console.print_line("open config")
+    provide {
+      fn url() { "db://down" }
+      release { console.print_line("close config") }
+    }
   }
-  release {
-    console <- Console
-    console.print_line("release config")
-  }
-  fn url() { "db://down" }
 }
 
-handler LocalDb(url: String): Db {
-  init {
-    config <- Config
+dyn handler LocalDb() -> Db {
+  with config = Config, console = Console {
     url = config.url()
     if url == "db://down" { fail ConnectFailed(url:) }
-    Self(url:)
+    provide {
+      fn query(sql) { sql }
+      release { console.print_line("disconnect") }
+    }
   }
-  release {
-    console <- Console
-    console.print_line("disconnect")
-  }
-  fn query(sql) { sql }
 }
 
 fn main() {
@@ -194,18 +209,55 @@ fn main() {
 
 ```console
 $ emela run main.emel
-init config
-release config
+open config
+close config
 cannot connect to db://down
 ```
 
 ### release は失敗できない
 
-release はエラーで終われません。失敗しうる後始末は release の中で escape して受けるか、`panic` で defect にします。
+release はエラーで終われません（E4007）。失敗しうる後始末は release の中で escape して受けるか、`panic` で defect にします。
+
+### init とフィールドを持つ handler から移る
+
+0.29 までは、`handler` にフィールドと `init`、`release` を書いて資源を扱っていました。0.30 では警告（W4004）になり、0.31 でなくなる予定です。`emela lint --fix` では直らないので、手で書き換えます。
+
+```emela
+# 0.29 まで
+handler LocalDb(url: String): Db {
+  init {
+    config <- Config
+    Self(url: config.url())
+  }
+  release { close(self.url) }
+  fn query(sql) { run(self.url, sql) }
+}
+
+# 0.30 から
+dyn handler LocalDb() -> Db {
+  with config = Config {
+    url = config.url()
+    provide {
+      fn query(sql) { run(url, sql) }
+      release { close(url) }
+    }
+  }
+}
+```
+
+| 旧い書き方 | 新しい書き方 |
+|---|---|
+| `handler H(field: T): E` と `init(x: X) { ... }` | `dyn handler H(x: X) -> E { ... }`。引数は init のものを書き、フィールドは宣言しない |
+| `Self(field: v)` | `provide { ... }` |
+| `self.field` | 準備の変数か引数 |
+| init の中の `config <- Config` | そのまま書ける。操作や release でも使うなら `with config = Config { ... }` |
+| 操作の中の `log <- Logger`（W4003） | `provide` の外の `with log = Logger { ... }` |
+| 何も持たない `handler H(): E` | `handler H: E`。with の項目の括弧も外す |
+| init の中で開く `Files.Open(path)`（W4005） | `with file = Files.Open(path) { provide { ... } }` |
 
 ## ハンドラのメンバー
 
-ファイルのように、1つのハンドラの下でいくつも開いては閉じる資源は、エフェクトのハンドラのメンバーで表します。`handler Open(path: String): ReadFile` は操作ではなく、「このエフェクトのハンドラはみな、ReadFile を実装する Open という内側のハンドラを持つ」という宣言です。
+ファイルのように、1つのハンドラの下でいくつも開いては閉じる資源は、エフェクトのハンドラのメンバーで表します。`dyn handler Open(path: String) -> ReadFile` は操作ではなく、「このエフェクトのハンドラはみな、ReadFile を実装する Open という内側のハンドラを持つ」という宣言です。
 
 ```emela check
 import Std.Console.{Console, SystemConsole}
@@ -217,29 +269,28 @@ effect ReadFile {
 }
 
 effect Files {
-  handler Open(path: String): ReadFile fails FileMissing
+  dyn handler Open(path: String) -> ReadFile fails FileMissing
 }
 
-handler MemoryFiles: Files {
-  handler Open(path: String): ReadFile {
-    init(path: String) {
-      if path == "missing.txt" { fail FileMissing(path:) }
-      console <- Console
-      console.print_line("open #{path}")
-      Self(path:)
+dyn handler MemoryFiles() -> Files {
+  with console = Console {
+    provide {
+      dyn handler Open(path) {
+        if path == "missing.txt" { fail FileMissing(path:) }
+        console.print_line("open #{path}")
+        provide {
+          fn read() { "contents of #{path}" }
+          release { console.print_line("close #{path}") }
+        }
+      }
     }
-    release {
-      console <- Console
-      console.print_line("close #{self.path}")
-    }
-    fn read() { "contents of #{self.path}" }
   }
 }
 
 fn concat(a: use ReadFile, b: use ReadFile) -> String { "#{a.read()} + #{b.read()}" }
 
 fn main() {
-  with SystemConsole, MemoryFiles {
+  with SystemConsole, MemoryFiles() {
     console <- Console
     with a = Files.Open("a.txt"), b = Files.Open("b.txt") {
       console.print_line(concat(a, b))
@@ -263,13 +314,13 @@ close a.txt
 no missing.txt
 ```
 
-- メンバーの引数は内側のハンドラの init の引数で、`fails` はその init の E です。
-- with では `x = Files.Open(引数)` の形で開きます。引数がなくても `()` を付けます。最も内側で Files を供給するハンドラの Open の init が走り、x はその能力の値になります。with を抜けるときに release が走ります。能力の値 `fs: use Files` からは `fs.Open(引数)` で開けます。
+- 実装する側は `dyn handler Open(path) { ... }` と書きます。引数の型、実装するエフェクト、`fails` はメンバーの宣言から決まるので書きません。
+- with では `x = Files.Open(引数)` の形で開きます。引数がなくても `()` を付けます。最も内側で Files を供給するハンドラの Open の準備が走り、x はその能力の値になります。with を抜けるときに release が走ります。能力の値 `fs: use Files` からは `fs.Open(引数)` で開けます。
 - 名前を付けて開くと、開いたハンドラは x を通してだけ使います。同じ with に `Files.Open` を2つ並べても、a と b はそれぞれのファイルを指します。
 - 名前を付けずに `with Files.Open("a.txt") { ... }` と書くと、ほかのハンドラと同じく、そのエフェクト（ここでは ReadFile）を名前で供給します。
-- 実装する側は、メンバーと同じ名前の内側のハンドラを書きます。括弧の中はそのフィールドで、init はメンバーと同じ名前と型の引数を取ります。内側のハンドラが使うエフェクト（上の Console）は外側のハンドラ（MemoryFiles）の依存になります。
-- init の中でもメンバーを式として開けます（`first = Files.Open(path)`）。開いたハンドラは、開いた側のハンドラが release された後に、開いた順の逆に release されます。開いた能力は `use ReadFile` 型のフィールドに持てます。
-- `suspend handler Open(...)` と宣言したメンバーは、開くときと閉じるときに中断できます（[中断する操作](/guide/suspend/)）。
+- メンバーの中では、準備でもエフェクトを名前で使えません（E4301）。上の Console のように、外側の `dyn handler` の準備で能力の値にしておきます。
+- `suspend dyn handler Open(...)` と宣言したメンバーは、開くときと閉じるときに中断できます（[中断する操作](/guide/suspend/)）。
+- 引数も準備も要らないメンバーは、エフェクトに `handler ReadOnly: ReadFile` と宣言し、`handler ReadOnly { ... }` と実装します。開くときも括弧を付けません（`with r = Files.ReadOnly`）。
 - [ラベル](/guide/labels/)も元のエフェクトのメンバーを持ちます（`x = AuditFiles.Open(path)`）。
 
 ## layer
@@ -291,47 +342,34 @@ effect Cache {
   fn get(key: String) -> String
 }
 
-handler EnvConfig: Config {
-  init {
-    console <- Console
-    console.print_line("init config")
-    Self
+dyn handler EnvConfig() -> Config {
+  with console = Console {
+    console.print_line("open config")
+    provide {
+      fn url() { "db://local" }
+      release { console.print_line("close config") }
+    }
   }
-  release {
-    console <- Console
-    console.print_line("release config")
-  }
-  fn url() { "db://local" }
 }
 
-handler LocalDb(url: String): Db {
-  init {
-    config <- Config
-    console <- Console
+dyn handler LocalDb() -> Db {
+  with config = Config, console = Console {
     url = config.url()
     console.print_line("connect #{url}")
-    Self(url:)
+    provide {
+      fn query(sql) { "#{sql} @ #{url}" }
+      release { console.print_line("disconnect #{url}") }
+    }
   }
-  release {
-    console <- Console
-    console.print_line("disconnect #{self.url}")
-  }
-  fn query(sql) { "#{sql} @ #{self.url}" }
 }
 
-handler DbCache: Cache {
-  init {
-    console <- Console
-    console.print_line("init cache")
-    Self
-  }
-  release {
-    console <- Console
-    console.print_line("release cache")
-  }
-  fn get(key) {
-    db <- Db
-    db.query("get #{key}")
+dyn handler DbCache() -> Cache {
+  with db = Db, console = Console {
+    console.print_line("open cache")
+    provide {
+      fn get(key) { db.query("get #{key}") }
+      release { console.print_line("close cache") }
+    }
   }
 }
 
@@ -359,30 +397,30 @@ fn main() {
 
 ```console
 $ emela run main.emel
-init config
+open config
 connect db://local
-init cache
+open cache
 get a @ db://local
-release cache
+close cache
 disconnect db://local
-release config
+close config
 connect db://test
-init cache
+open cache
 get b @ db://test
-release cache
+close cache
 disconnect db://test
 ```
 
-layer の中にはハンドラ、ハンドラのメンバー、別の layer を並べます。`x = H` と `X by S` の項目は書けません。並び順は意味を持たず、初期化の順序はコンパイラが依存から決めます。上の例では `DbCache` を先に書いていますが、操作が Db を使うので LocalDb の後に初期化されます。
+layer の中にはハンドラ、ハンドラのメンバー、別の layer を並べます。`x = H` と `X by S` の項目は書けません。並び順は意味を持たず、初期化の順序はコンパイラが依存から決めます。上の例では `DbCache` を先に書いていますが、Db を使うので LocalDb の後に開かれます。
 
-with に書いた layer は中のハンドラに展開してから並べられます。一部だけ差し替えるときは、`with AppLive(), TestConfig { ... }` のように後ろに並べます。上書きされた EnvConfig は初期化もされないので、2回目の実行では `init config` が出ていません。
+with に書いた layer は中のハンドラに展開してから並べられます。一部だけ差し替えるときは、`with AppLive(), TestConfig { ... }` のように後ろに並べます。上書きされた EnvConfig は開かれもしないので、2回目の実行では `open config` が出ていません。
 
 layer の中で満たされない依存はエラーにならず、with の R に残ります。そのため、一部の依存を外から与える layer も書けます。main とテストでは R が空でなければならないので、そこで供給を忘れるとエラーになります。
 
 ```emela
 layer Storage {
   DbCache()
-  LocalDb()      # init で Config を使っている
+  LocalDb()      # 準備で Config を使っている
 }
 
 fn main() {
@@ -401,21 +439,23 @@ effect Db {
   fn query(sql: String) -> String
 }
 
-handler FixedConfig(url: String): Config {
-  init(url: String) { Self(url:) }
-  fn url() { self.url }
+dyn handler FixedConfig(url: String) -> Config {
+  provide {
+    fn url() { url }
+  }
 }
 
-handler LocalDb: Db {
-  fn query(sql) {
-    config <- Config
-    "#{sql} @ #{config.url()}"
+dyn handler LocalDb() -> Db {
+  with config = Config {
+    provide {
+      fn query(sql) { "#{sql} @ #{config.url()}" }
+    }
   }
 }
 
 layer AppLive(host: String) {
   FixedConfig(url: "db://#{host}")
-  LocalDb
+  LocalDb()
 }
 
 fn main() {
@@ -571,9 +611,9 @@ fn main() {
 
 引数で渡さずに名前で使い分けたいときは、別の型で包む（`State[Hits]` と `State[Misses]`）か、[ラベル](/guide/labels/)（`effect Hits of State[Int]`）を使います。
 
-### State に依存するハンドラ
+### 状態を使うハンドラ
 
-状態を使うハンドラは State に依存するハンドラとして書きます。同梱のテスト用ハンドラ（TestConsole、TestClock、TestStdout など）はこの形です。
+状態を使うハンドラは、状態の能力を `dyn handler` の引数で受け取ります。
 
 ```emela check
 import Std.State.{State}
@@ -582,10 +622,9 @@ effect Logger {
   fn info(msg: String) -> ()
 }
 
-handler RecordingLogger: Logger {
-  fn info(msg) {
-    st <- State[List[String]]
-    st.update(|lines| List.append(lines, [msg]))
+dyn handler RecordingLogger(lines: use State[List[String]]) -> Logger {
+  provide {
+    fn info(msg) { lines.update(|xs| List.append(xs, [msg])) }
   }
 }
 
@@ -595,20 +634,23 @@ fn greet(name: String) {
 }
 
 fn main() {
-  lines <- State[List[String]]
-  with State([]), RecordingLogger {
-    greet("alice")
-    greet("bob")
+  with lines = State([]) {
+    with RecordingLogger(lines) {
+      greet("alice")
+      greet("bob")
+    }
     _ = dbg(lines.get()) # ["hello alice", "hello bob"]
   }
 }
 ```
 
-RecordingLogger の依存 `State[List[String]]` は、同じ with の `State([])` が満たします。名前を付けた項目は依存を満たさないので、ここでは名前を付けず、別名で読みます。テストでの使い方は[テスト](/guide/testing/)で扱います。
+項目の引数は with の外で評価するので、State と RecordingLogger は別の with に分けます。ハンドラの中だけで使う状態なら、`dyn handler` の中で `with lines = State([]) { provide { ... } }` と開きます。
+
+同梱のテスト用ハンドラ（TestConsole、TestClock、TestStdout など）は、0.30.0 では状態を名前で使う形なので、`with State([]), TestConsole { ... }` と並べます（[テスト](/guide/testing/)）。
 
 ## 能力を with の外へ持ち出さない
 
-能力は、with の項目のハンドラが init を終えてから release されるまでの間だけあります。能力の値と、それを抱えた値（捕まえたクロージャや、能力を入れたデータ）は、その能力を作った with の外へ出せません。外へ出たクロージャを呼ぶと、release 済みのハンドラを使うことになるためです。
+能力は、with の項目のハンドラが準備を終えてから release されるまでの間だけあります。能力の値と、それを抱えた値（捕まえたクロージャや、能力を入れたデータ）は、その能力を作った with の外へ出せません。外へ出たクロージャを呼ぶと、release 済みのハンドラを使うことになるためです。
 
 ```emela check=error
 import Std.Console.{Console, SystemConsole}
@@ -617,17 +659,17 @@ effect Logger {
   fn info(msg: String) -> ()
 }
 
-handler FileLogger(name: String): Logger {
-  init { Self(name: "app.log") }
-  release { () }
-  fn info(msg) {
-    console <- Console
-    console.print_line("#{self.name}: #{msg}")
+dyn handler FileLogger(name: String) -> Logger {
+  with console = Console {
+    provide {
+      fn info(msg) { console.print_line("#{name}: #{msg}") }
+      release { () }
+    }
   }
 }
 
 fn make_greeter() {
-  with log = FileLogger() {
+  with log = FileLogger(name: "app.log") {
     || log.info("hi") # log を抱えたまま with の外に出る
   }
 }
@@ -651,16 +693,14 @@ error[E4405]: capability `log` leaves the `with` that made it
 別名はどのハンドラにも固定されません。別名を使うクロージャを関数から返すと、そのエフェクトは型の R に残り、呼んだ場所のハンドラが供給します。
 
 ```emela check
-import Std.Console.{Console, SystemConsole}
-
 effect Logger {
   fn info(msg: String) -> ()
 }
 
 handler PlainLogger: Logger {
   fn info(msg) {
-    console <- Console
-    console.print_line(msg)
+    dbg(msg)
+    ()
   }
 }
 
@@ -671,7 +711,7 @@ fn make_greeter() {
 
 fn main() {
   greet = make_greeter()
-  with SystemConsole, PlainLogger {
+  with PlainLogger {
     greet()
   }
 }
@@ -679,7 +719,7 @@ fn main() {
 
 ```console
 $ emela run main.emel
-hi
+"hi"
 ```
 
 Tasks の能力、Task、Semaphore、Queue、`Yield` の能力の持ち出しも同じ規則で防ぎます（[並行処理](/guide/concurrency/)）。error のフィールドには能力を持たせられない（E4411）ので、エラーに乗って出ていくこともありません。

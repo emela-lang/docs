@@ -287,19 +287,19 @@ fn main() {
 
 ## 予約語
 
-予約語は29個で、どの位置でも識別子に使えません。
+予約語は30個で、どの位置でも識別子に使えません。
 
 | 分類 | 語 |
 |---|---|
 | 宣言 | `fn` `type` `enum` `error` `const` `trait` `impl` `effect` `handler` `layer` `import` |
 | 修飾 | `pub` `opaque` `suspend` |
-| 式 | `if` `else` `match` `where` `fail` `escape` `use` `with` `assert` `loop` `for` `break` |
+| 式 | `if` `else` `match` `where` `fail` `escape` `use` `with` `assert` `loop` `for` `break` `provide` |
 | 特別な名前 | `self` `Self` |
 | 予約のみ | `as` |
 
 `as` は import の別名のための予約語です。まだ構文を持ちません。
 
-実験的な機能を有効にしたモジュールでは、`ensure` と `instead`（`ensure`）、`provide`（`dyn-handler`）も予約語です。
+実験的な機能 `ensure` を有効にしたモジュールでは、`ensure` と `instead` も予約語です。
 
 ## 文脈依存の語
 
@@ -310,12 +310,12 @@ fn main() {
 | `fails` | 関数のシグネチャと関数型 |
 | `uses` | 関数のシグネチャと関数型 |
 | `derive` | type、enum、error の宣言の末尾、trait の本体 |
-| `init` `release` | handler の本体 |
+| `init` `release` | handler の本体（`release` は `provide { ... }` の中も） |
 | `of` | ラベルの宣言（[ラベル](/guide/labels/)） |
 | `by` | with の項目（[ラベル](/guide/labels/)）と、impl かハンドラの fn の名前の後（[委譲](/guide/traits/#ほかの関数に任せる)） |
 | `pure` | トップレベルの外部関数の `fn` の前（[外部関数](/guide/external/)） |
-| `scoped` | 文の先頭で、同じ行の `with` の直前（実験的な機能 `scoped-with`） |
-| `dyn` | `handler` の直前（実験的な機能 `dyn-handler`） |
+| `scoped` | 文の先頭で、同じ行の `with` の直前（[エフェクト](/guide/effects/#入れ子を増やさずに供給する)） |
+| `dyn` | `handler` の直前（[エフェクト](/guide/effects/#dyn-handler-で実装する)） |
 
 ```emela check
 fn main() {
@@ -334,7 +334,7 @@ fn main() {
 
 `var` `return` `while` `let` `mut` `in` `do` `try` `catch` `throw` `async` `defer` `macro` `mod` `finally` `continue` `null` `nil` `typeof` `ensure` `instead`
 
-0.30 で `finally` から後ろの7語が加わり、`loop`、`where`、`for`、`break` は予約語に、`yield` はふつうの名前になりました。
+0.30 で `finally` から後ろの7語が加わり、`loop`、`where`、`for`、`break`、`provide` は予約語に、`yield` はふつうの名前になりました。
 
 ```emela check=error
 fn main() {
@@ -360,7 +360,7 @@ fn main() {
 | `@entry(...)` | エントリモジュールのトップレベルの fn | エントリアダプタを通して fn を公開する。引数は同じモジュールの fn の小文字名（`serve`）か、修飾した名前（`Http.serve`） |
 | `@test` | fn | テスト関数である。引数のある fn、本体のない fn、トップレベルでない fn に付けたり、引数を渡したりすると E2203。テスト関数はテスト関数の中からしか参照できない（値としての参照も同じ。E2204）（[テスト](/guide/testing/)） |
 | `@deprecated(...)` | 任意の宣言 | 使用箇所で警告する |
-| `@intrinsic` | 本体のない fn、effect、本体のない handler、フィールドのない type（同梱のソースのトップレベルだけ） | fn では、コンパイラが実装を持つ組み込み関数である。実装は名前でコンパイラの組み込み関数の表から引き、`@external` の制約を満たすものとして扱う。effect では組み込みのエフェクト、本体のない handler では init、release、操作を実行時が実装する組み込みのハンドラ（`Tasks`、`Queue`）、フィールドのない type では実行時が値を表す組み込みの型（Bytes）になる。同梱のソースの外では使えない（E2201）。本体のある fn、ほかの宣言、trait、impl、handler の中の fn に付けると E2202 |
+| `@intrinsic` | 本体のない fn、effect、本体のない handler と `dyn handler`、フィールドのない type（同梱のソースのトップレベルだけ） | fn では、コンパイラが実装を持つ組み込み関数である。実装は名前でコンパイラの組み込み関数の表から引き、`@external` の制約を満たすものとして扱う。effect では組み込みのエフェクト、本体のない handler では準備、release、操作を実行時が実装する組み込みのハンドラ（`Tasks`、`Queue`）、フィールドのない type では実行時が値を表す組み込みの型（Bytes）になる。同梱のソースの外では使えない（E2201）。本体のある fn、ほかの宣言、trait、impl、handler の中の fn に付けると E2202 |
 | `@key("名前")` | type のフィールドと、バリアントの名前付きの中身 | 導出した Encode、Decode、Shaped で、フィールド名の代わりに使うキー |
 | `@tag("名前")` | enum のバリアント | 導出した Encode、Decode、Shaped で、バリアント名の代わりに使うタグ |
 

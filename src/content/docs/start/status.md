@@ -24,7 +24,7 @@ description: emela 0.30.0 で動くもの、ターゲットごとの違い、実
 | 0.29.1 | match のガード `where`、`loop` 式、init の中の `Self(...)`、言語サーバーから同梱の core と std の定義へ飛ぶ | [制御構文](/guide/control-flow/)、[状態と資源](/guide/resources/) |
 | 0.29.2 | with の項目を括弧で囲んで複数行に並べる、layer の引数、impl とハンドラの fn の引数にパターンを書く、enum の名前でバリアントを修飾する（`Kind.Whitespace`）、native の書記素クラスタの関数、`option-error-operators`（実験的） | [状態と資源](/guide/resources/)、[パターンマッチ](/guide/pattern-matching/) |
 | 0.29.3 | 何かを開く with と layer の項目に `()` を書ける、native の `--profile` | [emela コマンド](/tools/cli/#プロファイルを取る) |
-| 0.30 | 項目の括弧が必須になった。suspend fn の実装は値を返すだけになり、`resume` がなくなった。`Task.Group` を `Tasks` に改名し、`Std.Deferred` を取り除いた。誰も答えない待ちは defect（`deadlock`）。式の `use E` を取り除いた。能力の値を束縛する `with x = E`、エフェクトも差し替えられる `X by S`（ラベルの `default` は廃止）、ハンドラの `State(...)`。ジェネレータと `for`、`Std.Seq`。ホストに触れることを表す `Io` と `pure fn`。外部関数のコールバックの廃止。符号なし整数 `UInt8`、`UInt`、`UInt64`。`Std.Command`。`emela lint` と `emela compiler`。実験的な機能 `default-arguments`、`ensure`、`scoped-with`、`markup`、`dyn-handler` | [並行処理](/guide/concurrency/)、[中断する操作](/guide/suspend/)、[ジェネレータと for](/guide/generators/)、[ラベル](/guide/labels/)、[外部関数](/guide/external/)、[実験的な機能](/guide/experimental/) |
+| 0.30 | 資源を開くハンドラを `dyn handler` と `provide` で書く。フィールド、`init`、`release` を持つ `handler` は非推奨（W4004）。項目の括弧が必須になった。suspend fn の実装は値を返すだけになり、`resume` がなくなった。`Task.Group` を `Tasks` に改名し、`Std.Deferred` を取り除いた。誰も答えない待ちは defect（`deadlock`）。式の `use E` を取り除いた。能力の値を束縛する `with x = E`、エフェクトも差し替えられる `X by S`（ラベルの `default` は廃止）、ハンドラの `State(...)`、ブロックの残りを本体にする `scoped with`。後置の `!` と `?`、`Result`。ジェネレータと `for`、`Std.Seq`。ホストに触れることを表す `Io` と `pure fn`。外部関数のコールバックの廃止。符号なし整数 `UInt8`、`UInt`、`UInt64`。`Std.Command`。`emela lint` と `emela compiler`。実験的な機能 `default-arguments`、`ensure`、`markup` | [状態と資源](/guide/resources/)、[エラー](/guide/errors/)、 [並行処理](/guide/concurrency/)、[中断する操作](/guide/suspend/)、[ジェネレータと for](/guide/generators/)、[ラベル](/guide/labels/)、[外部関数](/guide/external/)、[実験的な機能](/guide/experimental/) |
 
 ### 0.29 から移る
 
@@ -32,7 +32,8 @@ description: emela 0.30.0 で動くもの、ターゲットごとの違い、実
 
 1. `emela lint --fix` を実行する。括弧の付け足し、`Self`、`where`、`x <- E`、std の改名、`pure fn` が直る
 2. 残ったエラーを助言に沿って直す。[`resume` を使う実装](/guide/suspend/)、[`Std.Deferred`](/guide/concurrency/)、[ラベルの項目](/guide/labels/)、[コールバックを渡す外部関数](/guide/external/#ホストからの通知を待つ)は手で直す
-3. `emela fmt` で整形する
+3. `emela check` の警告を見て、[`init` やフィールドを持つ `handler` を `dyn handler` に書き換える](/guide/resources/#init-とフィールドを持つ-handler-から移る)。0.31 でエラーになる予定なので、急がなくてもよい
+4. `emela fmt` で整形する
 
 ## ターゲット
 
@@ -62,14 +63,11 @@ emela check --experimental-default-arguments
 
 | 名前 | 入った版 | 内容 |
 |---|---|---|
-| `option-error-operators` | 0.29.2 | 後置の `!`、`?`、`?T?` と `Result[A, E]` |
 | `default-arguments` | 0.30.0 | 引数の既定値 |
 | `ensure` | 0.30.0 | 条件が成り立たないときに抜ける文 `ensure ... instead` |
-| `scoped-with` | 0.30.0 | ブロックの残りを本体にする `scoped with` |
 | `markup` | 0.30.0 | マークアップを書ける `.emelx` のファイル |
-| `dyn-handler` | 0.30.0 | 使うエフェクトを先に束縛する `dyn handler` と `provide` |
 
-0.29.2 の `unsigned-int` は 0.30 で安定しました。
+0.29.2 の `option-error-operators` と `unsigned-int` は 0.30 で安定しました。
 
 - 知らない名前、安定した機能、取り除いた機能の名前は警告 W2304 です（``experimental feature `capture-checking` was removed``）。
 - フラグは `check`、`lint`、`build`、`run`、`test` が受け取ります。言語サーバーは `Pome.toml` だけを見るので、フラグだけで有効にした機能はエディタの診断に出ません。

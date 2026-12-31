@@ -19,10 +19,10 @@ pub effect Clock {
 
 ハンドラでの実装は、普通の操作と同じく `fn` と書き、本体の値が操作の結果になります。本体の中で、ほかの待つ操作を呼んでもかまいません。
 
-`NoWait` は、待たずにすぐ戻る `Clock` のハンドラです。`with NoWait` の中では、同じ `countdown` がすぐに終わります。テストで時間を待ちたくないときは、こうしたハンドラに差し替えます。
+`NoWait` は、待たずにすぐ戻る `Clock` のハンドラです。`with NoWait()` の中では、同じ `countdown` がすぐに終わります。テストで時間を待ちたくないときは、こうしたハンドラに差し替えます。
 
 > **試してみよう**
-> `NoWait` の `sleep` の最後に `clock <- Clock` と `clock.sleep(100)` を足して、本当に待つハンドラに変えてみてください。
+> `NoWait` の `sleep` の本体を `clock.sleep(100)` に変えて、本当に待つハンドラにしてみてください。
 
 ```emela check tour
 import Std.Clock.{Clock}
@@ -39,21 +39,19 @@ fn countdown(n: Int) {
   console.print_line("liftoff")
 }
 
-handler NoWait: Clock {
-  fn sleep(ms) {
-    console <- Console
-    console.print_line("(skip #{ms}ms)")
-  }
-  fn now() {
-    clock <- Clock
-    clock.now()
+dyn handler NoWait() -> Clock {
+  with clock = Clock, console = Console {
+    provide {
+      fn sleep(ms) { console.print_line("(skip #{ms}ms)") }
+      fn now() { clock.now() }
+    }
   }
 }
 
 fn main() {
   with Platform() {
     countdown(3)
-    with NoWait {
+    with NoWait() {
       countdown(2)
     }
   }

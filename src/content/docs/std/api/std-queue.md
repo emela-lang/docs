@@ -47,8 +47,7 @@ Values of type `A` in order, up to a capacity. dbg shows the capability as `<que
 ### Queue
 
 ```emela
-handler Queue[A]: Queue[A]
-init(capacity: Int)
+dyn handler Queue[A](capacity: Int) -> Queue[A]
 ```
 
 Makes an empty queue that holds up to `capacity` values. `capacity` less than 1 is a defect.

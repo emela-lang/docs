@@ -11,14 +11,12 @@ import Std.State.{State}
 
 effect AuditLog of Console
 
-handler StderrConsole: Console {
-  fn print_line(text) {
-    console <- Console
-    console.print_error_line(text)
-  }
-  fn print_error_line(text) {
-    console <- Console
-    console.print_error_line(text)
+dyn handler StderrConsole() -> Console {
+  with console = Console {
+    provide {
+      fn print_line by console.print_error_line
+      fn print_error_line by console.print_error_line
+    }
   }
 }
 
@@ -30,7 +28,7 @@ fn transfer(from: String, to: String, amount: Int) {
 }
 
 fn main() {
-  with SystemConsole, AuditLog by StderrConsole {
+  with SystemConsole, AuditLog by StderrConsole() {
     transfer("alice", "bob", 100)
   }
 }
@@ -79,7 +77,7 @@ with の項目 `X by S` は、エフェクトかラベル X を、S が指すハ
 
 | S | 例 | 意味 |
 |---|---|---|
-| E のハンドラ | `AuditLog by StderrConsole` | ハンドラを開いて X を担わせる |
+| E のハンドラ | `AuditLog by StderrConsole()` | ハンドラを開いて X を担わせる |
 | ハンドラのメンバー | `Logs by Files.Open("a.log")` | メンバーを開いて X を担わせる |
 | E か、E のラベル | `AuditLog by Console`、`Console by AuditLog` | その名前で供給されているハンドラに X も担わせる |
 | E の能力の値 | `AuditLog by log` | その能力のハンドラに X を担わせる |
@@ -92,14 +90,12 @@ import Std.Console.{Console, SystemConsole}
 effect AuditLog of Console
 effect DebugLog of Console
 
-handler PrefixConsole: Console {
-  fn print_line(text) {
-    console <- Console
-    console.print_line("[audit] #{text}")
-  }
-  fn print_error_line(text) {
-    console <- Console
-    console.print_error_line("[audit] #{text}")
+dyn handler PrefixConsole() -> Console {
+  with console = Console {
+    provide {
+      fn print_line(text) { console.print_line("[audit] #{text}") }
+      fn print_error_line(text) { console.print_error_line("[audit] #{text}") }
+    }
   }
 }
 
@@ -120,7 +116,7 @@ fn report() -> () uses { AuditLog, DebugLog } {
 
 fn main() {
   # 監査は PrefixConsole が、デバッグは SystemConsole が担う
-  with SystemConsole, AuditLog by PrefixConsole, DebugLog by Console {
+  with SystemConsole, AuditLog by PrefixConsole(), DebugLog by Console {
     report()
   }
 }
@@ -150,11 +146,11 @@ effect Logger {
   fn info(msg: String) -> ()
 }
 
-handler Tagged(tag: String): Logger {
-  init(tag: String) { Self(tag:) }
-  fn info(msg) {
-    console <- Console
-    console.print_line("[#{self.tag}] #{msg}")
+dyn handler Tagged(tag: String) -> Logger {
+  with console = Console {
+    provide {
+      fn info(msg) { console.print_line("[#{tag}] #{msg}") }
+    }
   }
 }
 

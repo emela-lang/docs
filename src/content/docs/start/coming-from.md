@@ -10,12 +10,12 @@ description: TypeScript、Rust、Go、Kotlin / Java、Python の書き方が Eme
 | ほかの言語 | Emela |
 |---|---|
 | null / nil / None | `Option[A]`（`Some(x)` と `None`） |
-| throw / try / catch、Result 型と `?` | `error` を宣言して `fail`、受けるのは `escape` |
+| throw / try / catch | `error` を宣言して `fail`、受けるのは `escape` |
 | for / while | `List.each`、`List.map`、`List.fold`、再帰 |
 | 再代入する変数 | 同じ名前での束縛し直し、可変な状態は `State` |
 | クラスとメソッド `x.f()` | `type` と同じモジュールの関数。`x.f()` か `x \|> f` で呼ぶ |
 | interface で依存を渡す、DI、モック | `effect`、`handler`、`with` |
-| リソースの後始末（defer、try-with-resources、Drop） | ハンドラの `init` と `release` |
+| リソースの後始末（defer、try-with-resources、Drop） | `dyn handler` の `release` |
 | async / await | 印なしの呼び出しと `Std.Task` |
 | 文字列補間 | `"Hello, #{name}"` |
 | 型クラス / interface | `trait` と `impl`、`derive` |
@@ -41,7 +41,7 @@ description: TypeScript、Rust、Go、Kotlin / Java、Python の書き方が Eme
 | `enum Shape { Circle { r: f64 }, Rect(f64, f64) }` | `enum Shape { Circle(r: Float), Rect(Float, Float) }` |
 | `match x { A => .., _ => .. }` | `x match { A -> .. }` |
 | `i32` / `i64` / `f64` / `bool` | `Int` / `Int64` / `Float` / `Bool` |
-| `Result<T, E>` と `?` | `-> T fails E`。`?` は書かなくても伝わる |
+| `Result<T, E>` と `?` | `-> T fails E`。`?` を書かなくても伝わる。値として持ちたいときは [`e?T?`](/guide/errors/#値と失敗を行き来する--と-) で `Result` にする |
 | `opt.ok_or(NotFound(id))?` | `Option.or_fail(opt, NotFound(id:))` |
 | `panic!`、`todo!()` | `panic(..)`、`todo()` |
 | `Drop` | ハンドラの `release` |

@@ -31,8 +31,7 @@ Reads and writes a state of type `S`. dbg shows the capability as `<state>`.
 ### State
 
 ```emela
-handler State[S]: State[S]
-init(initial: S)
+dyn handler State[S](initial: S) -> State[S]
 ```
 
 Opens a new state whose value is `initial`. The state ends at the end of the with: read the

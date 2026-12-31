@@ -57,8 +57,7 @@ A computation run step by step. `E` is the `fails` of its body.
 ### Generator
 
 ```emela
-handler Generator[Y, I, A, E, R]: Generator[Y, I, A, E]
-init(body: fn(use Yield[Y, I], I) -> A fails E uses { R })
+dyn handler Generator[Y, I, A, E, R](body: fn(use Yield[Y, I], I) -> A fails E uses { R }) -> Generator[Y, I, A, E]
 ```
 
 Makes a generator from `body`, which starts at the first `next`. Its release closes it: a

@@ -289,17 +289,14 @@ effect Job {
   fn name() -> String
 }
 
-handler Tracked(name: String): Job {
-  init {
-    console <- Console
-    console.print_line("start job")
-    Self(name: "job")
+dyn handler Tracked(name: String) -> Job {
+  with console = Console {
+    console.print_line("start #{name}")
+    provide {
+      fn name() { name }
+      release { console.print_line("release #{name}") }
+    }
   }
-  release {
-    console <- Console
-    console.print_line("release #{self.name}")
-  }
-  fn name() { self.name }
 }
 
 error Boom(id: Int)
@@ -307,7 +304,7 @@ error Boom(id: Int)
 fn work(id: Int, ms: Int) -> Int fails Boom uses { Clock, Console } {
   clock <- Clock
   console <- Console
-  with Tracked() {
+  with Tracked(name: "job #{id}") {
     clock.sleep(ms)
     if id == 2 { fail Boom(id:) }
     console.print_line("work #{id} done")
@@ -332,10 +329,10 @@ fn main() {
 
 ```console
 $ emela run main.emel
-start job
-start job
-release job
-release job
+start job 1
+start job 2
+release job 2
+release job 1
 result -2
 ```
 

@@ -73,18 +73,21 @@ effect Ask {
   suspend fn ask(question: String) -> Int
 }
 
-handler SlowAnswer: Ask {
-  fn ask(question) {
-    clock <- Clock
-    clock.sleep(50) # 本体で待てる
-    String.length(question)
+dyn handler SlowAnswer() -> Ask {
+  with clock = Clock {
+    provide {
+      fn ask(question) {
+        clock.sleep(50) # 本体で待てる
+        String.length(question)
+      }
+    }
   }
 }
 
 fn main() {
   console <- Console
   ask <- Ask
-  with SystemConsole, SystemClock, SlowAnswer {
+  with SystemConsole, SystemClock, SlowAnswer() {
     n = ask.ask("hello")
     console.print_line("got #{n}")
   }
@@ -213,11 +216,14 @@ effect Stamp {
   fn stamp() -> Instant
 }
 
-handler Slow: Stamp {
-  fn stamp() {
-    clock <- Clock
-    clock.sleep(10)
-    clock.now()
+dyn handler Slow() -> Stamp {
+  with clock = Clock {
+    provide {
+      fn stamp() {
+        clock.sleep(10)
+        clock.now()
+      }
+    }
   }
 }
 ```
@@ -261,7 +267,7 @@ fn main() {
 
 `clock <- Clock` を書いて `clock.now()` のように fn の操作だけを呼ぶ本体も通り、Clock はハンドラの依存になります。
 
-ハンドラのメンバーも同じです。`suspend` を付けずに宣言したメンバー（`handler Open(path: String): ReadFile`）を実装する内側のハンドラの init と release は、fn の操作の本体と同じ規則で検査します。開くときや閉じるときに待つなら、エフェクトの宣言で `suspend handler Open(...)` にします。
+ハンドラのメンバーも同じです。`suspend` を付けずに宣言したメンバー（`dyn handler Open(path: String) -> ReadFile`）を実装するときの準備と release は、fn の操作の本体と同じ規則で検査します。開くときや閉じるときに待つなら、エフェクトの宣言で `suspend dyn handler Open(...)` にします。
 
 ## 誰も答えない待ち
 

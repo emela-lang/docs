@@ -37,8 +37,7 @@ Permits held, opened with `Permits` or `TryPermits`.
 ### Semaphore
 
 ```emela
-handler Semaphore: Semaphore
-init(permits: Int)
+dyn handler Semaphore(permits: Int) -> Semaphore
 ```
 
 Makes a semaphore with `permits` permits. `permits` less than 1 is a defect.

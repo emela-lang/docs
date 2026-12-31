@@ -159,7 +159,7 @@ warning[W3003]: public function `double` omits `-> Int`
 | W5001、E5002 | 外部関数の `uses {}` を `pure fn` にする |
 
 - 書き換えたファイルは整形しません。続けて `emela fmt` を実行します。
-- 操作の実装の `resume` や、`use E` を値として使うところは自動では直りません。診断の助言を見て直します。
+- 操作の実装の `resume`、`use E` を値として使うところ、[`init` やフィールドを持つ `handler`](/guide/resources/#init-とフィールドを持つ-handler-から移る)（W4004）は自動では直りません。診断の助言を見て直します。
 - 初めはエラーがなかったのに書き換えるとエラーになるときは、何も書き込みません。
 
 ## emela build
@@ -440,7 +440,7 @@ pome
 
 `check`、`lint`、`build`、`run`、`test`、`compiler` は、実験的な機能ごとに `--experimental-<名前>` を受け取ります。その1回の実行だけ、ビルドする Pome（単独のファイルなら読むファイル）で機能を有効にします。`Pome.toml` の `[experimental]` に足す形で働き、依存には効かず、`Pome.toml` で有効にした機能を無効にもできません。
 
-- 0.30.0 で使える機能は `option-error-operators`、`default-arguments`、`ensure`、`scoped-with`、`markup`、`dyn-handler` です（[実験的な機能](/guide/experimental/)）。
+- 0.30.0 で使える機能は `default-arguments`、`ensure`、`markup` です（[実験的な機能](/guide/experimental/)）。
 - `--experimental-` で始まり、知らない機能、安定した機能、取り除いた機能を指すフラグはエラーにせず、警告（W2304）にします。
 - 言語サーバーはフラグを持たず、`Pome.toml` だけを見ます。
 

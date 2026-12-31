@@ -234,6 +234,6 @@ fn main() {
 }
 ```
 
-`fails`、`derive`、`init` などは決まった位置でだけ働く語なので、それ以外ではふつうの名前に使えます。`True`、`False`、`Some`、`None` はキーワードではなく、Prelude の enum の構成子です。
+`fails`、`derive`、`release` などは決まった位置でだけ働く語なので、それ以外ではふつうの名前に使えます。`True`、`False`、`Some`、`None` はキーワードではなく、Prelude の enum の構成子です。
 
 全部の一覧は [字句と予約語](/reference/lexical/) にあります。

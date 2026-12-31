@@ -58,7 +58,7 @@ defect: assertion failed: List.length(xs) == 3
 
 `with H1, ..., Hn { 本体 }` は次の順で実行します。
 
-1. 項目の引数（`H(引数)`）を、項目を書いた順に評価する。次にハンドラを依存関係の順に並べ、順に init を実行する。項目 `x = E` は init を持たず、E を供給するハンドラの後に、その能力を x に束縛する。
+1. 項目の引数（`H(引数)`）を、項目を書いた順に評価する。次にハンドラを依存関係の順に並べ、順に初期化する。`dyn handler` の初期化は、本体を `provide` に達するまで実行することで、`provide` より前を準備と呼ぶ。`handler` には準備がない。項目 `x = E` も準備を持たず、E を供給するハンドラの後に、その能力を x に束縛する。
 2. 本体を評価する。
 3. 初期化と逆の順に release を実行する。
 4. 本体の結果（値、エラー、defect、中断のいずれか）を、with の結果とする。
@@ -72,29 +72,23 @@ effect Log {
   fn info(msg: String) -> ()
 }
 
-handler FixedConfig: Config {
-  init {
-    dbg("init FixedConfig")
-    Self
+dyn handler FixedConfig() -> Config {
+  dbg("open FixedConfig")
+  provide {
+    fn name() { "app" }
+    release { dbg("release FixedConfig") }
   }
-  release {
-    dbg("release FixedConfig")
-  }
-  fn name() { "app" }
 }
 
-handler NamedLog: Log {
-  init {
-    config <- Config
-    dbg("init NamedLog #{config.name()}")
-    Self
-  }
-  release {
-    dbg("release NamedLog")
-  }
-  fn info(msg) {
-    dbg(msg)
-    ()
+dyn handler NamedLog() -> Log {
+  config <- Config
+  dbg("open NamedLog #{config.name()}")
+  provide {
+    fn info(msg) {
+      dbg(msg)
+      ()
+    }
+    release { dbg("release NamedLog") }
   }
 }
 
@@ -108,26 +102,27 @@ fn main() {
 
 ```console
 $ emela run main.emel
-"init FixedConfig"
-"init NamedLog app"
+"open FixedConfig"
+"open NamedLog app"
 "body"
 "release NamedLog"
 "release FixedConfig"
 ```
 
-NamedLog は init で Config を使うので、書いた順によらず FixedConfig が先に初期化されます。
+NamedLog は準備で Config を使うので、書いた順によらず FixedConfig が先に初期化されます。
 
 - 手順3は本体がどの形で終わっても実行します。release は正常終了、エラー、defect、中断のどの場合でも1回実行されます。release の実行中は中断されません。
-- 引数の評価が失敗したときは、まだどの init も実行していないので何も release せず、with はそのエラーで終わります。
-- ある init が失敗したときは、それまでに初期化が済んだハンドラだけを逆順に release し、本体は評価しません。失敗したハンドラ自身の release は実行しません（init が値を返していないため）。with はその init のエラーで終わります。
-- ハンドラの操作の本体で使うエフェクトは、その with の外側のハンドラか、同じ with で先に初期化された名前のない項目のハンドラが供給します。
+- 引数の評価が失敗したときは、まだどのハンドラも初期化していないので何も release せず、with はそのエラーで終わります。
+- ある準備が失敗したときは、それまでに初期化が済んだハンドラだけを逆順に release し、本体は評価しません。失敗したハンドラ自身の release は実行しません（`provide` に達していないため）。with はその準備のエラーで終わります。
+- ハンドラが使うエフェクトは、その with の外側のハンドラか、同じ with で先に初期化された名前のない項目のハンドラが供給します。
 - 名前を付けた項目（`x = H`）はエフェクトを名前では供給しません。上書きされることもないので、必ず初期化します。
 - 同じエフェクトを供給するハンドラが並んだときは後ろが優先され、上書きされた前のハンドラは初期化もしません。その引数も評価しません。
-- 複数のエフェクトを実装するハンドラは、そのすべてを供給します。init と release は1回ずつ実行します。
-- ハンドラメンバーの項目（`x = E.M(引数)` や `x = c.M(引数)`）は、E（または c）を供給するハンドラのメンバー M の init を実行します。並び順は、ほかの項目と同じく要求（E か c だけ）で決めます。
-- init の中で開いたハンドラは、開いたハンドラの release の後に、開いたのと逆の順に release します。init が途中で失敗したときは、それまでに開いたものを逆順に release します。
+- 複数のエフェクトを実装するハンドラは、そのすべてを供給します。準備と release は1回ずつ実行します。
+- ハンドラメンバーの項目（`x = E.M(引数)` や `x = c.M(引数)`）は、E（または c）を供給するハンドラのメンバー M の準備を実行します。並び順は、ほかの項目と同じく要求（E か c だけ）で決めます。
+- `provide` を囲む準備の with のハンドラは、`provide` の release の後に、内側の with から順に release します。準備が途中で失敗したときは、それまでに開いたものを巻き戻りながら release します。
+- `provide` の中の操作は、どこから呼ばれても、準備のときに捕まえた能力を使います。
 - release の値は捨てるので、型は問いません。release の中で suspend な操作を呼んでもかまいません（その間は中断されません）。
-- フィールドのないハンドラに init を書くときは、`handler H` なら `Self` を、`handler H()` なら `Self()` を返します。
+- 非推奨の `init` を持つ `handler`（[移り方](/guide/resources/#init-とフィールドを持つ-handler-から移る)）では、init が準備にあたります。
 - layer の引数は、項目がいくつ参照していても、with に書いたところで1回だけ評価します。展開した項目がすべて上書きされるときは評価しません。
 - layer の中のハンドラも依存の順に初期化します。依存から順が決まらないところは、書いた順を保ちます。
 
@@ -142,22 +137,20 @@ effect Db {
   fn query(sql: String) -> String
 }
 
-handler FixedConfig: Config {
-  release {
-    dbg("release FixedConfig")
+dyn handler FixedConfig() -> Config {
+  provide {
+    fn url() { "db://down" }
+    release { dbg("release FixedConfig") }
   }
-  fn url() { "db://down" }
 }
 
-handler FailingDb: Db {
-  init {
-    config <- Config
-    fail ConnectFailed(reason: config.url())
+dyn handler FailingDb() -> Db {
+  config <- Config
+  if config.url() == "db://down" { fail ConnectFailed(reason: "down") }
+  provide {
+    fn query(sql) { sql }
+    release { dbg("release FailingDb") }
   }
-  release {
-    dbg("release FailingDb")
-  }
-  fn query(sql) { sql }
 }
 
 fn main() {
@@ -274,14 +267,13 @@ effect Log {
   fn info(msg: String) -> ()
 }
 
-handler NoisyLog: Log {
-  init { Self }
-  release {
-    panic("close failed")
-  }
-  fn info(msg) {
-    dbg(msg)
-    ()
+dyn handler NoisyLog() -> Log {
+  provide {
+    fn info(msg) {
+      dbg(msg)
+      ()
+    }
+    release { panic("close failed") }
   }
 }
 
@@ -311,7 +303,7 @@ suspend な操作と `@external suspend fn` の呼び出しは、結果が出る
 
 ### with の中の枯渇
 
-- with の中のコードとは、その項目の init と release、本体、その中で作ったグループとバックグラウンドの task、ジェネレータの本体です。
+- with の中のコードとは、その項目の準備と release、本体、その中で作ったグループとバックグラウンドの task、ジェネレータの本体です。
 - そのすべてが、その with か内側の with が作ったもの（Queue、Semaphore、task など）を待っているとき、もう誰も起こせません。能力は作った with の外へ出られないためです。
 - 当てはまる最も内側の with が、中のコードを中断して閉じ、defect `deadlock` で終わります。with の外で何が走っているかには左右されません。
 - TestClock の時刻を待つものは枯渇に数えません。ほかに走れるものがなくなると、時刻が進みます。
@@ -428,9 +420,11 @@ effect Log {
   fn info(msg: String) -> ()
 }
 
-handler Noisy: Log {
-  release { dbg("release Noisy") }
-  fn info(msg) { () }
+dyn handler Noisy() -> Log {
+  provide {
+    fn info(_) { () }
+    release { dbg("release Noisy") }
+  }
 }
 
 fn main() {
@@ -527,7 +521,7 @@ Semaphore と Queue は可変な入れ物で、それぞれ同じ名前の組み
 - `n` が 1 未満のとき、また s を作ったときの許可の数より多いときは defect です。
 - 許可を待つ task は待ち始めた順に受け取ります。先頭の task が待っている間は、少ない許可で足りる後ろの task も取りません。許可を返すことは中断点ではありません。受け取った task は、返した task の次の中断点以降に再開します。
 - 許可は開くごとに数えます。Permits の本体の中で同じ Semaphore の Permits を開くと、さらに許可を取ります。どの task も進めなくなったときは枯渇です。
-- `x = s.TryPermits(n: n)` は、許可が空いていて s を待つ task がいなければ取り、そうでなければ init が NoPermits で失敗します。中断しません。`try_with_permits` はこれを使い、取れなければ f を実行せずに `None` を返します。
+- `x = s.TryPermits(n: n)` は、許可が空いていて s を待つ task がいなければ取り、そうでなければ準備が NoPermits で失敗します。中断しません。`try_with_permits` はこれを使い、取れなければ f を実行せずに `None` を返します。
 - Queue の `offer` は満杯の間、`take` は空の間待ちます。待つ task は offer 側と take 側それぞれで待ち始めた順に扱い、値は offer を始めた順に出てきます。
 - 待っている間に中断された task は列から抜けます。中断された offer は何も足しません。
 - `close` の後も、すでに入っている値は `take` と `try_take` で順に取り出せます。空になった後の `take`、閉じた後の `offer`、閉じたときに待っていた `take` と `offer` は QueueClosed で失敗します。`try_offer` は False を返します。2回目の `close` は何もしません。

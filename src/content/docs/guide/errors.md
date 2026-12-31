@@ -264,17 +264,14 @@ effect Db {
   fn query(sql: String) -> Int
 }
 
-handler FakeDb: Db {
-  init {
-    console <- Console
+dyn handler FakeDb() -> Db {
+  with console = Console {
     console.print_line("open")
-    Self
+    provide {
+      fn query(sql) { 1 / 0 }
+      release { console.print_line("close") }
+    }
   }
-  release {
-    console <- Console
-    console.print_line("close")
-  }
-  fn query(sql) { 1 / 0 }
 }
 
 fn main() {
@@ -326,10 +323,48 @@ $ echo $?
 - 1 と 101 も選べます。その場合、エラーや defect とは終了コードでは見分けられず、標準エラーに出る行でだけ見分けられます。
 - `main` の戻り値の型は `()` か `ExitCode` にします。ほかの型を返す `main` は警告（W3001）になり、値は捨てられます。
 
-## Result 型と ? 演算子はない
+## 値と失敗を行き来する ! と ?
 
-try / catch や mapError はなく、Result 型と `?` 演算子も標準では使えません。失敗を伝えるだけなら何も書かず、受けるときは `escape`、別のエラーに変えるときは escape の腕で `fail` します。Option との行き来は `Option.or_fail` と `Some(...) escape` で足ります。
+失敗を伝えるだけなら何も書きません。後置の `!` と `?` は、Option や `Result` の値と失敗をその場で行き来するための演算子です。0.30 で標準になりました。
 
-値と失敗を短く行き来する後置の `!`、`?` と `Result` 型は、[実験的な機能](/guide/experimental/#option-error-operators)として試せます。
+```emela check
+type User(name: String, email: Option[String])
+
+fn users() -> List[User] {
+  [User(name: "alice", email: Some("a@example.com")), User(name: "bob", email: None)]
+}
+
+# どこかで None になれば、全体が None になる
+fn email_of(name: String) -> Option[String] {
+  { List.find(users(), |u| u.name == name)!.email! }?
+}
+
+fn main() {
+  dbg(email_of("alice"))
+  dbg(email_of("bob"))
+  parsed: List[Result[Int, ParseError]] = List.map(["1", "x"], |s| Int.parse(s)?ParseError?)
+  dbg(parsed)
+  ()
+}
+```
+
+```console
+$ emela run main.emel
+Some("a@example.com")
+None
+[Ok(1), Err(ParseError(input: "x"))]
+```
+
+| 書き方 | 意味 |
+|---|---|
+| `e!` | `Some(v)` か `Ok(v)` なら `v`。`None` なら `Option.Missing` で、`Err(e)` なら `e` で失敗する。Bool には使えない（E3204） |
+| `e?` | `Option.Missing` を受けて Option に戻す。ほかのエラーはそのまま伝わる。`Option.Missing` が起きない式に付けるとエラー（E3205） |
+| `e?T?` | エラー `T` だけを受けて `Result[A, T]` にする |
+
+- `Result[A, E]` は `Ok(A)` か `Err(E)` の enum で、import なしで使えます。失敗を集めておくときなどに関数の中で使い、関数の失敗は `fails` で伝えます。
+- 公開する関数の E に `Option.Missing` が残ると警告（W3203）です。何がなかったのかが呼ぶ側に伝わらないので、Option を返すか、名前のあるエラーに変えます。
+- `?` を2つ続けて書けません（E1118）。`e?A? ?B?` のように空白を挟みます。
+
+try / catch や mapError はありません。別のエラーに変えるときは escape の腕で `fail` します。Option を名前のあるエラーに変えるなら `Option.or_fail` が使えます。
 
 副作用と組み合わせたエラーは、エフェクトの操作の `fails` に書きます（[エフェクトとハンドラ](/guide/effects/)）。

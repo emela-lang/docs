@@ -153,7 +153,7 @@ fn main() {
 
 ## Result
 
-`Result[A, E]` は、成功の値かエラーを持つ Prelude の enum です。`ok`、`err`、`or`、`is_ok`、`is_err` の関数があります。エラーは `fail` と `escape` で扱うのがふつうで、Result は[実験的な機能の `option-error-operators`](/guide/experimental/#option-error-operators)が作る値の型として使います。
+`Result[A, E]` は、成功の値かエラーを持つ Prelude の enum です。`ok`、`err`、`or`、`is_ok`、`is_err` の関数があります。エラーは `fail` と `escape` で扱うのがふつうで、Result は後置の [`e?T?`](/guide/errors/#値と失敗を行き来する--と-) が作る値の型として、関数の中で使います。
 
 ## Bool
 
