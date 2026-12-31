@@ -26,7 +26,8 @@ const berylThemes = [readTheme('beryl'), readTheme('beryl-light')];
 // `data-emela-run="true"` on the block root; the client script (RunButtons.astro)
 // attaches a "▶ Run" button to exactly those blocks. A block is runnable when its
 // meta says `run` (```emela run), or when it says `check` (a complete program
-// that CI checks, see scripts/check-examples.mjs) and defines `main`. A plain
+// that CI checks, see scripts/check-examples.mjs) and defines `main`, unless it
+// needs an experimental feature, which the playground cannot enable. A plain
 // ```emela block or a ```emela check=error block gets no button.
 const emelaRunnablePlugin = {
   name: 'emela-runnable',
@@ -38,7 +39,10 @@ const emelaRunnablePlugin = {
       const root = context.renderData.blockAst;
       root.properties = root.properties || {};
       const runnable =
-        meta.includes('run') || (meta.includes('check') && /^fn main\(/m.test(block.code));
+        meta.includes('run') ||
+        (meta.includes('check') &&
+          !meta.some((m) => m.startsWith('experimental=')) &&
+          /^fn main\(/m.test(block.code));
       if (!runnable) return;
       root.properties['data-emela-run'] = 'true';
     },
@@ -49,11 +53,13 @@ const emelaRunnablePlugin = {
 export default defineConfig({
 	site: SITE,
 	base: BASE,
-	// 0.29 で Std.Fiber が Std.Task になったときに名前を変えたページ。古い URL から転送する。
+	// 0.29 で Std.Fiber が Std.Task になったときと、0.30 で Std.Deferred がなくなったときに
+	// 変わったページ。古い URL から転送する。
 	redirects: {
 		'/std/state-fiber/': '/std/state-task/',
 		'/tour/concurrency/fibers/': '/tour/concurrency/tasks/',
 		'/tour/concurrency/scope/': '/tour/concurrency/group/',
+		'/std/api/std-deferred/': '/std/api/std-queue/',
 	},
 	// 本文 Markdown / MDX の root 絶対リンク（例 /reference/values/）に build 時
 	// base を付与する。Astro は base を自動付与しないため、この pass で吸収する。
@@ -124,9 +130,11 @@ export default defineConfig({
 						{ label: 'エフェクトのラベル', slug: 'guide/labels' },
 						{ label: '中断する操作', slug: 'guide/suspend' },
 						{ label: '並行処理', slug: 'guide/concurrency' },
+						{ label: 'ジェネレータと for', slug: 'guide/generators' },
 						{ label: 'テスト', slug: 'guide/testing' },
 						{ label: '外部関数', slug: 'guide/external' },
 						{ label: 'Trait と導出', slug: 'guide/traits' },
+						{ label: '実験的な機能', slug: 'guide/experimental' },
 					],
 				},
 				{

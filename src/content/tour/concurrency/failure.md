@@ -33,7 +33,7 @@ fn fetch(name: String, ms: Int) -> String fails Offline {
 fn main() {
   console <- Console
   clock <- Clock
-  with Platform {
+  with Platform() {
     pair = Task.both(|| fetch("user", 300), || fetch("posts", 100)) escape {
       Offline(name:) -> ("?", "#{name} is offline")
     }

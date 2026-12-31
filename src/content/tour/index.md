@@ -12,12 +12,12 @@ Emela ツアーへようこそ。Emela の機能を、1ページに1つずつ見
 
 ツアーは6章あります。
 
-1. 基本: 値、束縛、関数、パイプ、再帰
+1. 基本: 値、束縛、関数、パイプ、再帰、loop
 2. データ: type、enum、match、List、Option
 3. エラー: fail、fails、escape
 4. エフェクト: effect と handler、エフェクトの別名と uses、State、ハンドラの差し替え
-5. 並行処理: 待つ操作、タスク、race と timeout、Task.Group
-6. その先へ: モジュール、Trait、次に読むもの
+5. 並行処理: 待つ操作、タスク、race と timeout、Tasks
+6. その先へ: モジュール、Trait、for とジェネレータ、次に読むもの
 
 ## 最初のプログラム
 
@@ -25,7 +25,7 @@ Emela のプログラムは `main` 関数から始まります。右のプログ
 
 出力するには、標準ライブラリの `Console` を使います。`import` でモジュールから名前を取り込み、`console <- Console` で `Console` に `console` という名前を付けてから、`console.print_line(...)` で1行を書きます。
 
-`with Platform { ... }` は、本体の中で `Console` のようなホストの機能を使えるようにします。Emela では、関数が画面やファイルや時計に触るかどうかが型に表れます。`with` で外から渡さない限り、関数は外の世界に触れません。この仕組みは4章で詳しく見ます。今は「出力するときは `console <- Console` と書き、`with Platform` の中で `console.print_line`」と覚えてください。
+`with Platform() { ... }` は、本体の中で `Console` のようなホストの機能を使えるようにします。Emela では、関数が画面やファイルや時計に触るかどうかが型に表れます。`with` で外から渡さない限り、関数は外の世界に触れません。この仕組みは4章で詳しく見ます。今は「出力するときは `console <- Console` と書き、`with Platform()` の中で `console.print_line`」と覚えてください。
 
 文字列の中の `#{...}` には式を埋め込めます。
 
@@ -39,7 +39,7 @@ import Std.Platform.{Platform}
 fn main() {
   console <- Console
   name = "Emela"
-  with Platform {
+  with Platform() {
     console.print_line("Hello, #{name}!")
   }
 }

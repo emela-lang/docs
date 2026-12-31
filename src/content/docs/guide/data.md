@@ -144,6 +144,28 @@ enum は閉じた直和型で、宣言の後からバリアントを足すこと
 
 `Int | String` のような一般の union 型はありません。union が現れるのはエラーの集合だけです（[エラー](/guide/errors/)）。
 
+バリアントは、enum の名前を付けて `Shape.Empty` のようにも書けます。同じモジュールの2つの enum が同じ名前のバリアントを持ってもよく、そのときは enum の名前を付けて区別します。付けないとエラー（E2114）です。
+
+```emela check
+enum Token { Word, Space }
+enum Gap { Space, Tab }
+
+fn is_blank(t: Token) -> Bool {
+  t match {
+    Token.Space -> True
+    Word        -> False
+  }
+}
+
+fn main() {
+  dbg(is_blank(Token.Space)) # True
+  dbg([Gap.Space, Tab]) # [Space, Tab]
+  ()
+}
+```
+
+`Kind` というモジュールが見えている場所では、`Kind.Word` はそのモジュールの定義を指します。
+
 ### バリアントの中身を取り出す
 
 バリアントは親の型の値を作る構成子で、それ自体は型ではありません。`fn f(c: Circle)` とは書けないので、`Shape` を受けて match で分けます。
@@ -324,34 +346,9 @@ fn main() {
 }
 ```
 
-const の名前は `MAX_RETRY` のような大文字名で書きます。右辺に書けるのは純粋な式で、`const TIMEOUT = Duration.seconds(5)` のように純粋な関数は呼べますが、失敗する関数やエフェクトを使う関数は呼べません。型を書かなければ汎化するので、`const EMPTY = []` はどの要素型のリストとしても使えます。
+const の名前は `MAX_RETRY` のような大文字名で書きます。右辺に書けるのは純粋な式で、`const TIMEOUT = Duration.seconds(5)` のように純粋な関数は呼べますが、失敗する関数やエフェクトを使う関数は呼べません。標準エラーに書く `dbg` も呼べません（E4301）。型を書かなければ汎化するので、`const EMPTY = []` はどの要素型のリストとしても使えます。
 
-右辺は最初に参照したときに1回だけ評価します。
-
-```emela check
-const LIMIT = compute()
-
-fn compute() -> Int {
-  dbg("computing")
-  100
-}
-
-fn main() {
-  dbg("start")
-  dbg(LIMIT)
-  dbg(LIMIT)
-  ()
-}
-```
-
-```text
-"start"
-"computing"
-100
-100
-```
-
-起動時に全部を評価しないので、使っていない const の defect がプログラムやほかのテストを止めることはありません。評価中の defect は最初に参照したところで起き、文面に const の名前が入ります。
+右辺は最初に参照したときに1回だけ評価し、2回目からは覚えた値を返します。起動時に全部を評価しないので、使っていない const の defect がプログラムやほかのテストを止めることはありません。評価中の defect は最初に参照したところで起き、文面に const の名前が入ります。
 
 ```emela check
 const RATIO = 10 / zero()
@@ -361,12 +358,14 @@ fn zero() -> Int {
 }
 
 fn main() {
+  dbg("start")
   dbg(RATIO)
   ()
 }
 ```
 
 ```text
+"start"
 defect: while evaluating const RATIO: division by zero
 ```
 

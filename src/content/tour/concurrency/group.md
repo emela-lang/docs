@@ -1,16 +1,16 @@
 ---
-title: Task.Group
+title: Tasks
 description: with の項目でタスクを始め、終わりを待つ
 order: 5
 ---
 
-前のページまでの関数は、どれも `Task.Group` を使って Emela で書かれた普通の関数です。込み入った形のときは、これを直接使います。
+前のページまでの関数は、どれも `Tasks` を使って Emela で書かれた普通の関数です。込み入った形のときは、これを直接使います。
 
-- `with tasks = Task.Group { 本体 }` はタスクを始められる範囲（グループ）を作り、本体を実行する。`tasks` はタスクを始める能力
+- `with tasks = Tasks() { 本体 }` はタスクを始められる範囲（グループ）を作り、本体を実行する。`tasks` はタスクを始める能力
 - `tasks.start(|| 式)` はグループの中でタスクを始め、`Task[A]` を返す
 - `task.join()` はタスクが終わるのを待ち、その結果を返す
 
-`start` したタスクは、始めた側が次に待つ操作を呼んだときに動き始めます。右のプログラムで `started` が最初に出るのはそのためです。
+`start` したタスクは、始めた側が次に待ったときに動き始めます。右のプログラムで `started` が最初に出るのはそのためです。
 
 本体が値を返した時点でまだ動いているタスクは中断され、with はタスクがすべて止まってから値を返します。1000 ミリ秒待つ `ads` は誰も `join` しないので、`got ads` は出ないまま中断されます。タスクがそれを始めた with より長く生き残ることはありません。
 
@@ -23,7 +23,7 @@ order: 5
 import Std.Clock.{Clock}
 import Std.Console.{Console}
 import Std.Platform.{Platform}
-import Std.Task.{Task}
+import Std.Task.{Tasks}
 
 fn fetch(name: String, ms: Int) -> String {
   clock <- Clock
@@ -35,8 +35,8 @@ fn fetch(name: String, ms: Int) -> String {
 
 fn main() {
   console <- Console
-  with Platform {
-    result = with tasks = Task.Group {
+  with Platform() {
+    result = with tasks = Tasks() {
       user = tasks.start(|| fetch("user", 200))
       posts = tasks.start(|| fetch("posts", 100))
       tasks.start(|| fetch("ads", 1000))

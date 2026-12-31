@@ -226,7 +226,7 @@ fn main() {
 
 ## 予約語
 
-`fn`、`type`、`if`、`match`、`use`、`with` など25個の予約語は、識別子に使えません。`return`、`while`、`let`、`var`、`try` なども将来のために確保してあります。
+`fn`、`type`、`if`、`match`、`use`、`with` など29個の予約語は、識別子に使えません。`return`、`while`、`let`、`var`、`try` なども将来のために確保してあります。
 
 ```emela check=error
 fn main() {
@@ -234,6 +234,6 @@ fn main() {
 }
 ```
 
-`fails`、`derive`、`init` などは決まった位置でだけ働く語なので、それ以外ではふつうの名前に使えます。`True`、`False`、`Some`、`None` はキーワードではなく、Prelude の enum の構成子です。
+`fails`、`derive`、`release` などは決まった位置でだけ働く語なので、それ以外ではふつうの名前に使えます。`True`、`False`、`Some`、`None` はキーワードではなく、Prelude の enum の構成子です。
 
 全部の一覧は [字句と予約語](/reference/lexical/) にあります。

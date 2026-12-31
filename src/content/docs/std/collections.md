@@ -63,6 +63,7 @@ fn main() {
 
 - `Map.from_list` は同じキーが並ぶと後の値を残します。
 - `Map.union(a, b)` は両方にあるキーで `a` の値を残します。
+- `Map.any(m, f)` と `Map.all(m, f)` はキーと値を、`Set.any` と `Set.all` は要素を渡して、当てはまるものがあるか、全部が当てはまるかを調べます。
 - `Map.update(m, key, f)` は今の値（なければ `None`）を `f` に渡し、`Some` なら置き換えるか足し、`None` ならキーを除きます。
 
 ## Array

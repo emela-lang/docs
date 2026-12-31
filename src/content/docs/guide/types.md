@@ -1,9 +1,9 @@
 ---
 title: 基本の型
-description: Int、Int64、Float、Bool、String、Unit、Never、リテラルの形、数値と文字列の意味、演算子の優先順位
+description: Int、Int64、符号なし整数、Float、Bool、String、Unit、Never、リテラルの形、数値と文字列の意味、演算子の優先順位
 ---
 
-基本の型は7つです。数値と文字列の計算結果はターゲットに依らず決まっていて、同じプログラムは JavaScript、ネイティブ、WASM のどのターゲットでも同じ値を返します。
+基本の型は次の10個です。数値と文字列の計算結果はターゲットに依らず決まっていて、同じプログラムは JavaScript、ネイティブ、WASM のどのターゲットでも同じ値を返します。
 
 ```emela check
 fn main() {
@@ -23,6 +23,9 @@ fn main() {
 |---|---|
 | `Int` | 32ビット符号付き整数 |
 | `Int64` | 64ビット符号付き整数 |
+| `UInt8` | 8ビット符号なし整数（0 から 255） |
+| `UInt` | 32ビット符号なし整数 |
+| `UInt64` | 64ビット符号なし整数 |
 | `Float` | 64ビット浮動小数点数（IEEE 754 binary64） |
 | `Bool` | `True` か `False` |
 | `String` | Unicode 文字の列 |
@@ -50,7 +53,7 @@ fn main() {
 
 `_` は桁の区切りで、値には影響しません。`0x` は16進、`0b` は2進です。
 
-整数リテラルの型は、文脈が Int64 を求めれば Int64、それ以外は Int です。上の `Int64.from_int(1) + 2` の `2` は Int64 になります。整数リテラルが Float になることはないので、Float は `1.0` と書きます。指数を付けられるのも `1.0e9` のような小数点のある形だけです。
+整数リテラルの型は、文脈が Int64、UInt8、UInt、UInt64 を求めればその型、それ以外は Int です。上の `Int64.from_int(1) + 2` の `2` は Int64 になります。整数リテラルが Float になることはないので、Float は `1.0` と書きます。指数を付けられるのも `1.0e9` のような小数点のある形だけです。
 
 値が文脈の型の範囲を超えるとエラーです。`3000000000` は Int では書けず、Int64 の文脈なら書けます。
 
@@ -227,7 +230,33 @@ fn main() {
 }
 ```
 
-Int64 にも同じ関数があります。数値の規則の全体は [ターゲット](/reference/targets/) にあります。
+Int64 にも同じ関数があります。符号なし整数には `shift_right_unsigned` 以外の同じ関数があり、`shift_right` は 0 で埋めます。
+
+### 符号なし整数
+
+`UInt8`、`UInt`、`UInt64` は 0.30 で標準になりました（0.29.2 では実験的な機能でした）。import なしで使え、演算子も Int と同じですが、単項の `-` は使えません。
+
+```emela check
+import Int.{MIN, MAX}
+
+fn main() {
+  a: UInt8 = 250
+  dbg(a + 10) # 4   2^8 で巻き戻る
+  dbg(UInt8.checked_add(a, 10)) # None
+  zero: UInt = 0
+  dbg(zero - 1) # 4294967295
+  dbg(UInt8.from_int(300)) # None
+  dbg(UInt8.from_int_bits(300)) # 44   下の8ビットを取る
+  dbg(UInt.to_int64(zero - 1)) # 4294967295
+  dbg(MIN) # -2147483648
+  dbg(MAX) # 2147483647
+  ()
+}
+```
+
+型の変換は暗黙にはせず、`from_int` や `from_int_bits` のような関数で書きます。最小値の `-2147483648` は Int のリテラルでは書けないので、`import Int.{MIN}` で定数を取り込んで使います。`MAX` もあり、Int64 にも同じ2つがあります。
+
+数値の規則の全体は [ターゲット](/reference/targets/) にあります。
 
 ## 文字列の長さと比較
 
@@ -323,7 +352,7 @@ fn main() {
 
 比較は連鎖できないので、`a < b < c` は `a < b && b < c` と書きます。`&&` と `||` は短絡評価です。自分で定義した型に演算子を定義することはできず、`Money.add(a, b)` のように関数で書きます。
 
-`==` と `!=` は Eq を、`<` などの大小比較は Ord を満たす型に使えます。Int、Int64、String、Bool は両方を満たし、Float は Eq だけを満たします（Float の `<` は IEEE 754 の比較です）。自分で定義した型は `derive Eq, Ord` を付けると比べられます。関数の値は比べられません。
+`==` と `!=` は Eq を、`<` などの大小比較は Ord を満たす型に使えます。Int、Int64、UInt8、UInt、UInt64、String、Bool は両方を満たし、Float は Eq だけを満たします（Float の `<` は IEEE 754 の比較です）。自分で定義した型は `derive Eq, Ord` を付けると比べられます。関数の値は比べられません。
 
 ```emela check=error
 fn main() {

@@ -10,12 +10,12 @@ description: TypeScript、Rust、Go、Kotlin / Java、Python の書き方が Eme
 | ほかの言語 | Emela |
 |---|---|
 | null / nil / None | `Option[A]`（`Some(x)` と `None`） |
-| throw / try / catch、Result 型と `?` | `error` を宣言して `fail`、受けるのは `escape` |
+| throw / try / catch | `error` を宣言して `fail`、受けるのは `escape` |
 | for / while | `List.each`、`List.map`、`List.fold`、再帰 |
 | 再代入する変数 | 同じ名前での束縛し直し、可変な状態は `State` |
 | クラスとメソッド `x.f()` | `type` と同じモジュールの関数。`x.f()` か `x \|> f` で呼ぶ |
 | interface で依存を渡す、DI、モック | `effect`、`handler`、`with` |
-| リソースの後始末（defer、try-with-resources、Drop） | ハンドラの `init` と `release` |
+| リソースの後始末（defer、try-with-resources、Drop） | `dyn handler` の `release` |
 | async / await | 印なしの呼び出しと `Std.Task` |
 | 文字列補間 | `"Hello, #{name}"` |
 | 型クラス / interface | `trait` と `impl`、`derive` |
@@ -41,7 +41,7 @@ description: TypeScript、Rust、Go、Kotlin / Java、Python の書き方が Eme
 | `enum Shape { Circle { r: f64 }, Rect(f64, f64) }` | `enum Shape { Circle(r: Float), Rect(Float, Float) }` |
 | `match x { A => .., _ => .. }` | `x match { A -> .. }` |
 | `i32` / `i64` / `f64` / `bool` | `Int` / `Int64` / `Float` / `Bool` |
-| `Result<T, E>` と `?` | `-> T fails E`。`?` は書かなくても伝わる |
+| `Result<T, E>` と `?` | `-> T fails E`。`?` を書かなくても伝わる。値として持ちたいときは [`e?T?`](/guide/errors/#値と失敗を行き来する--と-) で `Result` にする |
 | `opt.ok_or(NotFound(id))?` | `Option.or_fail(opt, NotFound(id:))` |
 | `panic!`、`todo!()` | `panic(..)`、`todo()` |
 | `Drop` | ハンドラの `release` |
@@ -61,14 +61,14 @@ description: TypeScript、Rust、Go、Kotlin / Java、Python の書き方が Eme
 | `errors.As` / `errors.Is` | `escape { NotFound(..) -> ... }` |
 | `fmt.Errorf("...: %w", err)` | `escape { A(..) -> fail B(..) }` |
 | `defer conn.Close()` | ハンドラの `release` |
-| `go f()` | `tasks.start(|| f())`（`with tasks = Task.Group` か `Task.Background` の中だけ） |
-| `errgroup.Group` | `Task.Group`、`Task.all`、`Task.map` |
+| `go f()` | `tasks.start(|| f())`（`with tasks = Tasks()` か `Task.Background()` の中だけ） |
+| `errgroup.Group` | `Tasks`、`Task.all`、`Task.map` |
 | `context.WithTimeout` | `Task.timeout` |
 | `select` で最初の1つ | `Task.race` |
-| チャネル | 一度だけの受け渡しは `Deferred`、続けて受け渡すなら `Queue` |
+| チャネル | `Queue`（一度だけの受け渡しも、容量 1 の `Queue`） |
 | `semaphore`、ワーカーの数の上限 | `Semaphore` |
 
-goroutine と違い、タスクはそれを始めた `with` より長生きしません。キャンセルのために `ctx` を引数で回す必要もなく、`Task.Group` の本体が値を返した時点で残っているタスクが中断されます。1つのタスクだけを止めたいときは、そのタスクを専用の `Task.Group` で始めてその `with` を抜けるか、`Deferred` で止める合図を渡します。
+goroutine と違い、タスクはそれを始めた `with` より長生きしません。キャンセルのために `ctx` を引数で回す必要もなく、`Tasks` の本体が値を返した時点で残っているタスクが中断されます。1つのタスクだけを止めたいときは、そのタスクを専用の `Tasks` で始めてその `with` を抜けるか、`Queue` を閉じて止める合図にします。
 
 ## Kotlin / Java
 
@@ -83,7 +83,7 @@ goroutine と違い、タスクはそれを始めた `with` より長生きし�
 | `RuntimeException` | defect（`panic`） |
 | 拡張関数 / static ユーティリティ | モジュールの関数と `\|>` |
 | コンストラクタ注入、Mockito | `effect` / `handler` / `with`、テスト用のハンドラ |
-| `coroutineScope` / `StructuredTaskScope` | `Task.Group` |
+| `coroutineScope` / `StructuredTaskScope` | `Tasks` |
 | `async` と `await()` | `tasks.start` と `join` |
 | `withTimeoutOrNull` | `Task.timeout` |
 | `@Test` と `assertEquals` | `@test` と `assert` |
@@ -100,10 +100,11 @@ goroutine と違い、タスクはそれを始めた `with` より長生きし�
 | `None` / `Optional[T]` | `Option[T]` の `None` |
 | `raise NotFound(id)` | `fail NotFound(id:)` |
 | `try` / `except NotFound` | `escape { NotFound(_) -> ... }` |
-| `for x in xs` / 内包表記 | `List.each`、`List.map`、`List.filter`、`List.fold` |
+| `for x in xs` / 内包表記 | `for`（[ジェネレータと for](/guide/generators/)）、`List.each`、`List.map`、`List.filter`、`List.fold` |
+| ジェネレータと `yield` | `Std.Generator` と `Std.Seq` |
 | `x += 1` | `x = x + 1`（束縛し直し） |
 | `mock.patch` | ハンドラの差し替え |
-| `asyncio.gather` / `TaskGroup` / `wait_for` | `Task.all` / `Task.Group` / `Task.timeout` |
+| `asyncio.gather` / `TaskGroup` / `wait_for` | `Task.all` / `Tasks` / `Task.timeout` |
 | `print(x)` | `console <- Console` と `console.print_line(...)`、デバッグなら `dbg(x)` |
 | インデント | `{ }` |
 
@@ -138,11 +139,11 @@ $ emela run main.emel
 Some(10)
 ```
 
-ループ構文がないので、繰り返しは `List.each`、`List.fold` のような関数か再帰で書きます。自分への末尾呼び出しはスタックを使いません。添字アクセス `xs[0]` もなく、`List.get` が `Option` を返します。
+繰り返しは `List.each`、`List.fold` のような関数、`for`、`loop` で書きます（[制御構文](/guide/control-flow/)）。`while` はなく、`loop` は値を渡しながら自分を呼び直す形です。自分への末尾呼び出しはスタックを使いません。添字アクセス `xs[0]` もなく、`List.get` が `Option` を返します。
 
 クラスはありません。`user.greet()` は、`User` を定義したモジュールにある、最初の引数が `User` の関数 `greet` を呼びます。`.` で書けるのは、フィールドの参照、この形の関数の呼び出し、エフェクトの操作（`users <- Users` の後の `users.find(1)`）です。
 
-`x <- X` は import とは別物で、エフェクト `X` に別名 `x` を付ける文です。値は作らず、`x.op(...)` を呼んだ時点でいちばん内側の `X` のハンドラが働きます。特定のハンドラを指す値（能力の値）が要るときは、`with x = H` と名前を付けた項目で作ります。能力の値の型は `use X` で、引数に渡したり返したりできますが、それを作った `with` の外へは持ち出せません（E4405）。名前を付けた項目は、エフェクトを名前で供給しません。`use X` を式に書く古い書き方は 0.29 で非推奨（W4401）になりました。`main` に残ってよいエフェクトはなく、使うものは `main` の中の `with` で全部供給します。標準のハンドラは `Std.Platform` の `Platform` と、ファイルや引数も含む `Std.Process` の `Process` にまとまっています。
+`x <- X` は import とは別物で、エフェクト `X` に別名 `x` を付ける文です。値は作らず、`x.op(...)` を呼んだ時点でいちばん内側の `X` のハンドラが働きます。特定のハンドラを指す値（能力の値）が要るときは、`with x = H` と名前を付けた項目で作ります。すでに供給されているものは `with x = X` で名前を付けます。能力の値の型は `use X` で、引数に渡したり返したりできますが、それを作った `with` の外へは持ち出せません（E4405）。名前を付けた項目は、エフェクトを名前で供給しません。`use X` は型で、式には書けません（E4410）。`main` に残ってよいエフェクトはなく、使うものは `main` の中の `with` で全部供給します。標準のハンドラは `Std.Platform` の `Platform` と、ファイルや引数も含む `Std.Process` の `Process` にまとまっています。
 
 文字列は `+` でつなげず、補間 `"#{a}#{b}"` を使います。数の型の間に暗黙の変換はなく、`Int` は32ビットです。`Float.from_int` や `Int64.from_int` で明示して変換します。
 

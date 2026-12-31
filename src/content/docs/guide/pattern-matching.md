@@ -14,10 +14,10 @@ enum Shape {
 
 fn area(shape: Shape) -> Float {
   shape match {
-    Circle(radius:) if radius > 0.0 -> 3.14 * radius * radius
-    Circle(_)                       -> 0.0
-    Rect(w, h)                      -> w * h
-    Empty                           -> 0.0
+    Circle(radius:) where radius > 0.0 -> 3.14 * radius * radius
+    Circle(_)                          -> 0.0
+    Rect(w, h)                         -> w * h
+    Empty                              -> 0.0
   }
 }
 
@@ -74,6 +74,7 @@ match は escape と同じく一番弱く結合するので、`a |> f match { ..
 | リテラル | `0` `-1` `1.5` `"a"` `True` | その値と等しいとき合う |
 | 定数 | `MAX_SIZE` | const の値と等しいとき合う |
 | 構成子 | `Empty` `Rect(w, h)` `Circle(radius: r)` | その構成子で作られた値に合う |
+| enum で修飾した構成子 | `Shape.Empty` `Kind.Word(w)` | enum の名前を付けて書いた構成子。意味は同じ |
 | 残りを無視 | `User(name:, ..)` | 列挙していないフィールドを無視する |
 | タプル | `(a, b)` | 要素ごとに照合する |
 | リスト | `[]` `[x, ..rest]` `[x, ..]` `[a, b]` | 空、先頭と残り、先頭と（束縛しない）残り、ちょうど2要素 |
@@ -87,10 +88,10 @@ const ADMIN_ID = 0
 
 fn describe(n: Int) -> String {
   n match {
-    ADMIN_ID   -> "admin"
-    -1         -> "minus one"
-    n if n < 0 -> "negative"
-    _          -> "positive"
+    ADMIN_ID      -> "admin"
+    -1            -> "minus one"
+    n where n < 0 -> "negative"
+    _             -> "positive"
   }
 }
 
@@ -203,14 +204,14 @@ fn main() {
 
 ## ガード
 
-腕のパターンの後に `if 条件` を付けると、パターンに合い、かつ条件が True のときだけその腕を選びます。
+腕のパターンの後に `where 条件` を付けると、パターンに合い、かつ条件が True のときだけその腕を選びます。
 
 ```emela check
 fn classify(n: Int) -> String {
   n match {
-    0               -> "zero"
-    n if n % 2 == 0 -> "even"
-    _               -> "odd"
+    0                  -> "zero"
+    n where n % 2 == 0 -> "even"
+    _                  -> "odd"
   }
 }
 
@@ -221,14 +222,16 @@ fn main() {
 }
 ```
 
+ガードは `escape` の腕にも書けます。0.28 までの `n if 条件` という書き方は、0.30 でエラー（E1406）になりました。`emela fmt` と `emela lint --fix` が `where` に書き換えます。
+
 `1..10` のような範囲のパターンはないので、範囲もガードで書きます。
 
 ```emela check
 fn grade(score: Int) -> String {
   score match {
-    s if s >= 90 -> "A"
-    s if s >= 70 -> "B"
-    _            -> "C"
+    s where s >= 90 -> "A"
+    s where s >= 70 -> "B"
+    _               -> "C"
   }
 }
 
@@ -267,7 +270,7 @@ non-exhaustive match: pattern `Rect(_, _)` not covered
 |---|---|
 | `Some(Some(n))`、`None` | `Some(None)` |
 | `[]` だけ | `[_, ..]` |
-| `n if n > 0`、`0` | `_` |
+| `n where n > 0`、`0` | `_` |
 
 最後の例のように、ガードの付いた腕は網羅の判定に数えません。条件が何であれ、最後に `_` か変数の腕を置きます。
 
@@ -303,7 +306,7 @@ fn main() {
 }
 ```
 
-構成子が1つの type やタプル、変数は書けます。無名関数の引数（`|(key, value)| ...`）にも同じ制限でパターンを書けます（[束縛と関数](/guide/functions/)）。enum のバリアントやリテラルのように失敗しうるパターンはエラーになり、match と同じく足りないパターンが示されます。
+構成子が1つの type やタプル、変数は書けます。無名関数の引数（`|(key, value)| ...`）と、impl やハンドラの fn の引数（`fn insert((key, value))`）にも同じ制限でパターンを書けます（[束縛と関数](/guide/functions/)）。enum のバリアントやリテラルのように失敗しうるパターンはエラーになり、match と同じく足りないパターンが示されます。
 
 ```emela check=error
 fn main() {

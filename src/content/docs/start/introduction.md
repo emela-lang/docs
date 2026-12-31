@@ -31,7 +31,7 @@ fn greeting(id: Int) {
 }
 
 fn main() {
-  with Platform, SampleUsers {
+  with Platform(), SampleUsers {
     console <- Console
     console.print_line(greeting(1))
     console.print_line(greeting(2) escape { NotFound(_) -> "Hello, guest!" })
@@ -94,9 +94,9 @@ error[E3201]: unhandled error `NotFound`
 
 次の点は設計の土台で、後の版でも変えません。
 
-継続は one-shot で、中断した計算を再開できるのは1回までです。エラーはエフェクトとは別のチャネルで扱い、`fail` と `escape` はハンドラを通りません。ゼロ除算や `assert` の失敗は defect で、型に出ず `escape` でも受けられません。Result 型、`?` 演算子、try / catch もありません。
+エラーはエフェクトとは別のチャネルで扱い、`fail` と `escape` はハンドラを通りません。ゼロ除算や `assert` の失敗は defect で、型に出ず `escape` でも受けられません。try / catch はなく、失敗を Result 型で包んで返すこともしません（`Result` と後置の `?`、`!` は、[関数の中で値と失敗を行き来するため](/guide/errors/#値と失敗を行き来する--と-)のものです）。
 
-変数は不変で、同じ名前で束縛し直すことはできても再代入はありません。ループ構文もなく、繰り返しは再帰か `List.map`、`List.each` のような関数で書きます。高カインド型、部分型、null、暗黙の型変換、演算子の多重定義は持たず、値の不在は `Option` で表します。
+変数は不変で、同じ名前で束縛し直すことはできても再代入はありません。繰り返しは `List.map`、`List.each` のような関数、`for`、`loop`、再帰で書き、変数を書き換えて回るループはありません。高カインド型、部分型、null、暗黙の型変換、演算子の多重定義は持たず、値の不在は `Option` で表します。
 
 ## 次に読むもの
 

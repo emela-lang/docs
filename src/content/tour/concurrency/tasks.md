@@ -35,7 +35,7 @@ fn fetch(name: String, ms: Int) -> String {
 
 fn main() {
   console <- Console
-  with Platform {
+  with Platform() {
     (user, posts) = Task.both(|| fetch("user", 300), || fetch("posts", 100))
     console.print_line("both: #{user}, #{posts}")
     names = Task.map([300, 100, 200], |ms| fetch("#{ms}ms", ms))

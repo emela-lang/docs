@@ -14,7 +14,7 @@ description: ソースファイル、コメント、名前の字句クラス、�
 
 ## ソースファイル
 
-- 拡張子は `.emel`、符号化は UTF-8 です。
+- 拡張子は `.emel`、符号化は UTF-8 です。実験的な機能 `markup` を有効にすると `.emelx` も使えます（[実験的な機能](/guide/experimental/#markup)）。
 - セミコロンは使いません。文は改行で終わります（例外は下の「行の継続規則」）。
 - 空白はスペースとタブです。改行は `\n` か `\r\n` で、どちらも1つの改行として扱います。
 - 単独の `\r` と、Unicode の空白（全角空白など）は認識できない文字になります（E1005）。
@@ -84,7 +84,7 @@ type HTTP(status: Int)
 この規則から、`.` の左側を見れば意味が分かります。
 
 - 左が型名なら、静的な参照（モジュールの関数、Trait のメソッド）です。例: `List.map`
-- 左が小文字名か大文字名なら、値へのアクセス（フィールド、`use` で得た能力の操作、メソッド呼び出し）です。例: `user.name`、`log.info`、`DEFAULT_CONFIG.port`、`xs.map(f)`
+- 左が小文字名か大文字名なら、値へのアクセス（フィールド、エフェクトの別名か能力の値の操作、メソッド呼び出し）です。例: `user.name`、`log.info`、`DEFAULT_CONFIG.port`、`xs.map(f)`
 
 ```emela check
 fn main() {
@@ -100,7 +100,7 @@ fn main() {
 
 | 種類 | 形 | 備考 |
 |---|---|---|
-| 整数 | `42` `1_000_000` `0xFF` `0b1010` | 文脈が Int64 を要求すれば Int64、それ以外は Int。Float にはならない。`0x` は16進、`0b` は2進 |
+| 整数 | `42` `1_000_000` `0xFF` `0b1010` | 文脈が Int64、UInt8、UInt、UInt64 を要求すればその型、それ以外は Int。Float にはならない。`0x` は16進、`0b` は2進 |
 | 浮動小数点 | `3.14` `1.0e9` | Float |
 | 文字列 | `"hello"` `"""..."""` | `#{式}` で補間する。式の型は Show を満たすこと。`"""` で囲むと複数行を書ける |
 | リスト | `[1, 2, 3]` `[x, ..rest]` | `List[Int]`。末尾の `..式` は、その前に要素を付けたリストを作る |
@@ -131,8 +131,8 @@ fn main() {
 - 16進と2進の接頭辞は小文字だけ（`0x`、`0b`）です。16進の数字は大文字と小文字のどちらでも構いません。
 - 大文字の接頭辞（`0XFF`）、持たない接頭辞（`0o17`）、数字のない接頭辞（`0x`）、16進と2進の小数（`0x1.5`）は E1004 です。かたまり全体で1つの誤りとして数えます。
 - 8進は持ちません。
-- 値が文脈の型（Int か Int64）の範囲を超えればエラーになります（E3004）。2の補数として読み替えないので、`0xFFFF_FFFF` は Int では書けず、Int64 なら書けます。
-- 負の数はリテラルではなく、単項マイナスを付けた式です。リテラル自体は正の数として範囲を見るので、Int の最小値 `-2147483648` は式のリテラルとしては書けません。式では `-2147483647 - 1` と書きます。
+- 値が文脈の型の範囲を超えればエラーになります（E3004）。2の補数として読み替えないので、`0xFFFF_FFFF` は Int では書けず、Int64 なら書けます。
+- 負の数はリテラルではなく、単項マイナスを付けた式です。リテラル自体は正の数として範囲を見るので、Int の最小値 `-2147483648` は式のリテラルとしては書けません。core の定数 `MIN`（`import Int.{MIN}`）を使います。
 - パターンでは、数のリテラルの前に `-` を書けます（[パターンマッチ](/guide/pattern-matching/)）。範囲は `-` と数を1つの値として見るので、パターンの中では `-2147483648` を書けます。
 - `<-` は1つのトークンです（エフェクトの別名 `x <- E`）。負の数との比較は `<` と `-` の間に空白を入れて `a < -1` と書きます。式の被演算子の後の `<-`（`a<-1`、`a <- 1`）と、`x <- R` の R がエフェクトの名前でないもの（`x <- 1`）は E1113 です。
 
@@ -238,7 +238,7 @@ fn lookup(id: Int) -> String
     " in the users effect",
     "!",
   ] # 規則2: [ の中
-  String.join(parts, "")
+  List.join(parts, "")
 }
 ```
 
@@ -287,17 +287,19 @@ fn main() {
 
 ## 予約語
 
-予約語は25個で、どの位置でも識別子に使えません。
+予約語は30個で、どの位置でも識別子に使えません。
 
 | 分類 | 語 |
 |---|---|
 | 宣言 | `fn` `type` `enum` `error` `const` `trait` `impl` `effect` `handler` `layer` `import` |
 | 修飾 | `pub` `opaque` `suspend` |
-| 式 | `if` `else` `match` `fail` `escape` `use` `with` `assert` |
+| 式 | `if` `else` `match` `where` `fail` `escape` `use` `with` `assert` `loop` `for` `break` `provide` |
 | 特別な名前 | `self` `Self` |
 | 予約のみ | `as` |
 
 `as` は import の別名のための予約語です。まだ構文を持ちません。
+
+実験的な機能 `ensure` を有効にしたモジュールでは、`ensure` と `instead` も予約語です。
 
 ## 文脈依存の語
 
@@ -308,26 +310,31 @@ fn main() {
 | `fails` | 関数のシグネチャと関数型 |
 | `uses` | 関数のシグネチャと関数型 |
 | `derive` | type、enum、error の宣言の末尾、trait の本体 |
-| `init` `release` | handler の本体 |
-| `of` `default` | ラベルの宣言（[ラベル](/guide/labels/)） |
-| `by` | with の項目（[ラベル](/guide/labels/)） |
+| `init` `release` | handler の本体（`release` は `provide { ... }` の中も） |
+| `of` | ラベルの宣言（[ラベル](/guide/labels/)） |
+| `by` | with の項目（[ラベル](/guide/labels/)）と、impl かハンドラの fn の名前の後（[委譲](/guide/traits/#ほかの関数に任せる)） |
+| `pure` | トップレベルの外部関数の `fn` の前（[外部関数](/guide/external/)） |
+| `scoped` | 文の先頭で、同じ行の `with` の直前（[エフェクト](/guide/effects/#入れ子を増やさずに供給する)） |
+| `dyn` | `handler` の直前（[エフェクト](/guide/effects/#dyn-handler-で実装する)） |
 
 ```emela check
 fn main() {
   fails = 1
   init = 2
   by = 3
-  default = 4
-  dbg(fails + init + by + default)
+  pure = 4
+  dbg(fails + init + by + pure)
   ()
 }
 ```
 
 ## 将来のための予約
 
-次の語は構文を持ちませんが、識別子にも使えません。
+次の語は構文を持ちませんが、識別子にも使えません。後の版で構文を与えるか、同じことの書き方を診断で示せるように残してあります。
 
-`var` `return` `while` `loop` `let` `mut` `in` `where` `do` `try` `catch` `throw` `async` `yield` `defer` `macro` `mod`
+`var` `return` `while` `let` `mut` `in` `do` `try` `catch` `throw` `async` `defer` `macro` `mod` `finally` `continue` `null` `nil` `typeof` `ensure` `instead`
+
+0.30 で `finally` から後ろの7語が加わり、`loop`、`where`、`for`、`break`、`provide` は予約語に、`yield` はふつうの名前になりました。
 
 ```emela check=error
 fn main() {
@@ -339,8 +346,8 @@ fn main() {
 
 - `True`、`False`、`Some`、`None` は Prelude の enum の構成子です。
 - `panic`、`todo`、`dbg` は Prelude の関数です。
-- `resume` はハンドラの引数に付ける慣習的な名前です。
-- `Immediate`、`Async`、`Eq`、`Capability`、`External` などは組み込みの Trait やエフェクトの名前です。
+- `Ok` と `Err` は Prelude の enum `Result` の構成子です。
+- `Immediate`、`Pure`、`Async`、`Io`、`Eq`、`External` などは組み込みの Trait やエフェクトの名前です。
 
 ## 注釈
 
@@ -348,13 +355,12 @@ fn main() {
 
 | 注釈 | 対象 | 意味 |
 |---|---|---|
-| `@external(...)` | 本体のない fn | ホスト側の実装を指す。フィールドのない type にも付けられる（[外部関数](/guide/external/)） |
+| `@external(...)` | 本体のない fn | ホスト側の実装を指す。フィールドも uses 節もない type にも付けられる（[外部関数](/guide/external/)） |
 | `@export(...)` | 本体のあるトップレベルの fn | ターゲットごとに、名前を付けて fn をホストに公開する。最初の引数が関数型の `@export` fn はエントリアダプタで、それ自体は公開しない（[外部関数](/guide/external/)） |
 | `@entry(...)` | エントリモジュールのトップレベルの fn | エントリアダプタを通して fn を公開する。引数は同じモジュールの fn の小文字名（`serve`）か、修飾した名前（`Http.serve`） |
 | `@test` | fn | テスト関数である。引数のある fn、本体のない fn、トップレベルでない fn に付けたり、引数を渡したりすると E2203。テスト関数はテスト関数の中からしか参照できない（値としての参照も同じ。E2204）（[テスト](/guide/testing/)） |
 | `@deprecated(...)` | 任意の宣言 | 使用箇所で警告する |
-| `@intrinsic` | 本体のない fn、effect、フィールドのない type（同梱の core のソースのトップレベルだけ） | fn では、コンパイラが実装を持つ組み込み関数である。実装は名前でコンパイラの組み込み関数の表から引き、`@external` の制約を満たすものとして扱う。effect では組み込みのエフェクト、フィールドのない type では実行時が値を表す組み込みの型（Bytes）になる。core のソースの外では使えない（E2201）。本体のある fn、ほかの宣言、trait、impl、handler の中の fn に付けると E2202 |
-| `@internal` | トップレベルの fn（同梱の core のソースだけ） | core のモジュールの外から参照できない（E2205）。core の外や、トップレベルの fn 以外には付けられない（E2206） |
+| `@intrinsic` | 本体のない fn、effect、本体のない handler と `dyn handler`、フィールドのない type（同梱のソースのトップレベルだけ） | fn では、コンパイラが実装を持つ組み込み関数である。実装は名前でコンパイラの組み込み関数の表から引き、`@external` の制約を満たすものとして扱う。effect では組み込みのエフェクト、本体のない handler では準備、release、操作を実行時が実装する組み込みのハンドラ（`Tasks`、`Queue`）、フィールドのない type では実行時が値を表す組み込みの型（Bytes）になる。同梱のソースの外では使えない（E2201）。本体のある fn、ほかの宣言、trait、impl、handler の中の fn に付けると E2202 |
 | `@key("名前")` | type のフィールドと、バリアントの名前付きの中身 | 導出した Encode、Decode、Shaped で、フィールド名の代わりに使うキー |
 | `@tag("名前")` | enum のバリアント | 導出した Encode、Decode、Shaped で、バリアント名の代わりに使うタグ |
 

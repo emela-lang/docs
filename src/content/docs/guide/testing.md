@@ -40,11 +40,11 @@ fn main() {
 
 @test
 fn greet_returns_the_name() {
-  (name, lines) = State.run([], || {
-    with TestConsole, FakeUsers { greet(1) }
-  })
-  assert name == "alice"
-  assert lines == ["Hello, alice!"]
+  lines <- State[List[String]]
+  with State([]), TestConsole, FakeUsers {
+    assert greet(1) == "alice"
+    assert lines.get() == ["Hello, alice!"]
+  }
 }
 
 @test
@@ -158,7 +158,7 @@ $ echo $?
 
 ## ハンドラを差し替える
 
-テストで使うハンドラは普通のハンドラと同じように書きます。上の FakeUsers がそれです。同梱のエフェクトには、状態を State に置くテスト用のハンドラがあります。`State.run` で最初の状態を渡し、終わった後の状態を見て確かめます。
+テストで使うハンドラは普通のハンドラと同じように書きます。上の FakeUsers がそれです。同梱のエフェクトには、状態を State に置くテスト用のハンドラがあります。同じ with に `State(最初の状態)` を並べ、終わりに `State` の別名から状態を読んで確かめます。
 
 | ハンドラ | 状態 | 説明 |
 |---|---|---|
@@ -169,7 +169,7 @@ $ echo $?
 | `TestStdin` | `State[StdinLines]` | まだ読んでいない行を置く。`read_line` は先頭の行を取り出す |
 | `TestStdout`、`TestStderr` | `State[StdoutText]`、`State[StderrText]` | 書いた文字列を `text` の後ろに足していく |
 
-使い方は [Platform](/std/platform/)、[FileSystem](/std/file-system/)、[Http](/std/http/) にあります。TestStdin、TestStdout、TestStderr は `Std.Process` にあります。State そのものは [状態と資源](/guide/resources/) で扱います。
+使い方は [Platform](/std/platform/)、[FileSystem](/std/file-system/)、[Http](/std/http/) にあります。TestStdin、TestStdout、TestStderr は `Std.Process` にあります。State そのものは [状態と資源](/guide/resources/) で扱います。後のマイナーバージョンで、これらのハンドラは状態の能力を引数で受け取る形に変わる予定です（[エフェクトとハンドラ](/guide/effects/)）。
 
 TestClock の `sleep` は、どのタスクも先に進めなくなったとき、一番早く起きる予定の時刻まで時刻を進めます。タスクを使うコードも、実際の時計と同じ順で、待たずにテストできます。
 
@@ -187,20 +187,19 @@ fn slow() -> Int uses { Clock } {
 
 @test
 fn gives_up_after_100ms() {
-  start = Instant.from_unix_milliseconds(0)
-  (result, end) = State.run(start, || {
-    with TestClock { Task.timeout(100, || slow()) }
-  })
-  assert result == None
-  assert Instant.to_unix_milliseconds(end) == 100
+  now <- State[Instant]
+  with State(Instant.from_unix_milliseconds(0)), TestClock {
+    assert Task.timeout(100, || slow()) == None
+    assert Instant.to_unix_milliseconds(now.get()) == 100
+  }
 }
 
 fn main() { () }
 ```
 
-複数の State を重ねるときは `State.run` を入れ子にします。`with Platform, TestClock { ... }` のように、layer の後ろに書いたハンドラで一部だけを置き換えることもできます。
+状態の型が違えば、`State(...)` はいくつでも同じ with に並べられます。`with Platform(), State(start), TestClock { ... }` のように、layer の後ろに書いたハンドラで一部だけを置き換えることもできます。
 
-テスト関数の中で使うエフェクトは、ホストのエフェクト（Async と ProcessHost）を除いてすべて with で供給します。この2つはテストランナーが供給するので、`sleep` やタスク、`with Process { ... }` のハンドラもそのまま使えます。
+テスト関数の中で使うエフェクトは、ホストが与えるもの（Async、Io、ProcessHost）を除いてすべて with で供給します。この3つはテストランナーが与えるので、`sleep` や `with Process() { ... }` のハンドラもそのまま使えます。
 
 ```emela check=error
 import Std.Console.{Console}
@@ -215,7 +214,7 @@ fn main() { () }
 ```
 
 ```text
-error: effect `Console` is not provided in test function `prints`
+error[E4301]: effect `Console` is not provided in test function `prints`
 ```
 
 ## emela test

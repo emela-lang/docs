@@ -213,3 +213,10 @@
   min-height: 3rem;
 }
 
+
+/* The hero of the top page has no image: without the empty image column its buttons fit in one line. */
+@media (min-width: 50rem) {
+  .hero {
+    grid-template-columns: 1fr;
+  }
+}
