@@ -6,7 +6,7 @@ order: 5
 
 関数が外の世界に触るのはエフェクトを通してだけなので、ハンドラを差し替えれば、関数を書き換えずに振る舞いを確かめられます。
 
-標準ライブラリには、テスト用の `TestConsole` があります。`TestConsole` は画面に書かずに、行を `State[List[String]]` の状態に足していきます。`State.run([], ...)` の中で使えば、書かれた行がリストで返ってきます。
+標準ライブラリには、テスト用の `TestConsole` があります。`TestConsole` は画面に書かずに、行を `State[List[String]]` の状態に足していきます。`State([])` を同じ `with` に並べて空のリストから始め、本体の最後で状態を読めば、書かれた行がリストで返ってきます。
 
 右のプログラムは、同じ `report` を2回呼びます。1回目は `SystemConsole` で画面に書き、2回目は `TestConsole` で行を集めます。集めた行は普通のリストなので、`==` で期待する値と比べられます。
 
@@ -34,11 +34,11 @@ fn main() {
   with SystemConsole {
     report(scores)
   }
-  (_, lines) = State.run([], || {
-    with TestConsole {
-      report(scores)
-    }
-  })
+  lines = with State([]), TestConsole {
+    st <- State[List[String]]
+    report(scores)
+    st.get()
+  }
   dbg(lines)
   dbg(lines == ["72: pass", "45: fail"])
   ()

@@ -47,7 +47,7 @@ Hello, world!
 # Replace with the source path of your repository (e.g. github.com/alice/hello).
 name = "github.com/your-name/hello"
 version = "0.1.0"
-emela = "0.29.0"
+emela = "0.30.0"
 ```
 
 `Pome.toml` を置いたディレクトリがプロジェクトです。`emela` は渡されたパスから祖先をたどり、最初に見つかった `Pome.toml` のディレクトリをプロジェクトにします。`name` は Pome を公開するときのソースパス、`emela` はビルドに要るコンパイラの最低の版です。`emela new github.com/alice/hello` のようにソースパスを渡すと、`name` にそのまま入ります。書ける内容（依存、既定のターゲット、実験的な機能など）は [プロジェクトと Pome](/tools/pome/) にあります。
@@ -82,7 +82,7 @@ fn greets_by_name() {
 
 画面への出力も副作用なので、エフェクト `Console` の操作として呼びます。`console <- Console` で `Console` に別名 `console` を付け、`console.print_line(...)` と書きます。別名は値を作らず、呼んだ時点でいちばん内側の `Console` のハンドラが働きます（[エフェクトとハンドラ](/guide/effects/)）。
 
-`with SystemConsole { ... }` は、本体の中で使う `Console` を、ホストの標準出力に書くハンドラで供給します。`main` の型に残ってよいエフェクトはありません。`with` を外すと、`Console` が供給されていないというエラーになります。`Console`、`Clock`、`Random`、`Http` をまとめて供給するときは `Std.Platform` の `with Platform`、ファイルやプロセスの引数、標準入力も使うときは `Std.Process` の `with Process` と書きます（[プラットフォーム](/std/platform/)）。
+`with SystemConsole { ... }` は、本体の中で使う `Console` を、ホストの標準出力に書くハンドラで供給します。`main` の型に残ってよいエフェクトはありません。`with` を外すと、`Console` が供給されていないというエラーになります。`Console`、`Clock`、`Random`、`Http` をまとめて供給するときは `Std.Platform` の `with Platform()`、ファイルやプロセスの引数、標準入力も使うときは `Std.Process` の `with Process()` と書きます。括弧の有無は、開くものがあるかどうかで決まります（[プラットフォーム](/std/platform/)）。
 
 ## 実行する
 

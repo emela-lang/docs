@@ -12,7 +12,7 @@ fn find(id: Int) -> String fails NotFound {
 }
 
 fn main() {
-  with Platform {
+  with Platform() {
     console <- Console
     console.print_line("Hello, #{find(1)}!")
     console.print_line(find(2) escape { NotFound(_) -> "guest" })

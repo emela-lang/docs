@@ -23,7 +23,7 @@ hero:
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-`half` は `Negative` で失敗しうると型に書いてあります。`main` はそのエラーを `escape` で受けて文字列に戻し、出力します。`main` の `Console` は `with Platform` が供給します。
+`half` は `Negative` で失敗しうると型に書いてあります。`main` はそのエラーを `escape` で受けて文字列に戻し、出力します。`main` の `Console` は `with Platform()` が供給します。
 
 ```emela check
 import Std.Console.{Console}
@@ -37,11 +37,11 @@ fn half(n: Int) -> Int fails Negative {
 }
 
 fn main() {
-  with Platform {
+  with Platform() {
     console <- Console
     [10, -4, 7]
       |> List.map(|n| Int.to_string(half(n)) escape { Negative(n:) -> "#{n} は負" })
-      |> String.join(", ")
+      |> List.join(", ")
       |> console.print_line
   }
 }
@@ -54,7 +54,7 @@ $ emela run main.emel
 
 <CardGrid>
 	<Card title="エラーは型に載る" icon="error">
-		`fail` で失敗し、`escape` で受けたいものだけ値に戻します。Result 型も try / catch もありません。
+		`fail` で失敗し、`escape` で受けたいものだけ値に戻します。Result 型で包む必要も try / catch もありません。
 	</Card>
 	<Card title="副作用はエフェクトで" icon="setting">
 		実装は `with` でハンドラを渡して決まります。テストではハンドラを差し替えます。
@@ -68,7 +68,7 @@ $ emela run main.emel
 </CardGrid>
 
 :::note[開発中の言語です]
-このサイトは emela 0.29.0 に合わせています。1.0 までは minor の版で言語に壊れる変更が入ることがあります。動く範囲は [実装の状況](/start/status/) にあります。
+このサイトは emela 0.30.0 に合わせています。1.0 までは minor の版で言語に壊れる変更が入ることがあります。動く範囲は [実装の状況](/start/status/) にあります。
 :::
 
 ## 始め方

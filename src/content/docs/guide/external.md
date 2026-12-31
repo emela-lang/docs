@@ -3,14 +3,14 @@ title: 外部関数
 description: "@external による JS と C の関数の宣言、呼べる場所、ホストの型、境界を越えられる型、例外と失敗、非同期のホスト関数"
 ---
 
-`@external` は、ホスト（JS や C）の関数を Emela から呼ぶための逃げ道です。本体のない `fn` に付けて宣言します。副作用のある外部関数を呼ぶと、宣言したモジュールのエフェクト `External` が R に載り、それを外せるのはそのモジュールのハンドラだけです。そのため、外部関数を使っても、すべての副作用は名前の付いたエフェクトを通ります。
+`@external` は、ホスト（JS や C）の関数を Emela から呼ぶための逃げ道です。本体のない `fn` に付けて宣言します。副作用のある外部関数を呼ぶと、ホストのエフェクト `Io` と、宣言したモジュールのエフェクト `External` が R に載ります。`External` を外せるのはそのモジュールのハンドラだけです。そのため、外部関数を使っても、すべての副作用は名前の付いたエフェクトを通ります。
 
 ```emela check
 import Std.Console.{Console}
 
 @external(js, "Math.hypot")
 @external(c, "hypot")
-fn hypot(x: Float, y: Float) -> Float uses {}
+pure fn hypot(x: Float, y: Float) -> Float
 
 @external(js, "console.log")
 @external(c, "puts")
@@ -23,7 +23,7 @@ handler HostConsole: Console {
 
 fn main() {
   console <- Console
-  d = hypot(3.0, 4.0) # uses {} なので、どこからでも呼べる
+  d = hypot(3.0, 4.0) # pure fn なので、どこからでも呼べる
   with HostConsole {
     console.print_line("distance: #{d}")
   }
@@ -48,14 +48,14 @@ fn console_log(msg: String) -> ()
 @external(js, "Math.sin")
 @external(wasm, "env", "sin")
 @external(c, "sin")
-fn sin(x: Float) -> Float uses {}
+pure fn sin(x: Float) -> Float
 
 @external(js, "./http_ffi.mjs", "fetchText")
 @external(wasm, "wasi:http/client", "fetch")
 suspend fn fetch_text(url: String) -> String
 ```
 
-コンパイラはホストの関数の中身を見られないので、引数と戻り値の型は必ず書きます。注釈はリンクする相手の言語（`js`、`wasm`、`c`）ごとに1つ書き、1つの fn に並べられます。ビルドのターゲット `native` は `c` の注釈を使います。
+コンパイラはホストの関数の中身を見られないので、引数と戻り値の型は必ず書きます。副作用がなく、結果が引数だけで決まる関数は `pure fn` と書きます。注釈はリンクする相手の言語（`js`、`wasm`、`c`）ごとに1つ書き、1つの fn に並べられます。ビルドのターゲット `native` は `c` の注釈を使います。
 
 `(js, "名前")` はグローバルから辿れる JS の関数（`console.log`、`Math.sin`）を指し、`(c, "名前")` はリンクのときに解決する C の関数（libc や OS のライブラリのもの）を指します。
 
@@ -77,12 +77,12 @@ suspend fn sleep_milliseconds(ms: Int) -> ()
 
 | 宣言 | 意味 | 呼び出しが R に足すもの |
 |---|---|---|
-| `uses {}` を明記 | 純粋だと宣言する | 何も足さない |
-| `uses` を省略 | ホストの副作用を持つ | 宣言したモジュールの `External` |
-| `uses { ProcessHost }` か `uses { PageHost }` | ホストの副作用を持ち、そのホストでだけ動く | `External` と、そのホストのエフェクト |
-| `suspend fn` | 完了を待つ必要がある | Async と `External`（`uses {}` でも）、uses 節のホストのエフェクト |
+| `pure fn` | ホストの副作用を持たない | 何も足さない |
+| `fn` で `uses` を省略 | ホストの副作用を持つ | `Io` と、宣言したモジュールの `External` |
+| `uses { ProcessHost }` か `uses { PageHost }` | ホストの副作用を持ち、そのホストでだけ動く | `Io` と `External` と、そのホスト種別 |
+| `suspend fn` | 完了を待つ必要がある | Async と `Io` と `External`、uses 節のホスト種別 |
 
-モジュールはどれもエフェクト `External` を1つ持ちます。外部関数のホストの副作用を表すエフェクトで、操作はありません。`uses {}` でない外部関数を呼ぶか関数の値として参照すると、宣言したモジュールの `External` が R に載ります。宣言に `External` は書きません。
+モジュールはどれもエフェクト `External` を1つ持ちます。外部関数のホストの副作用を表すエフェクトで、操作はありません。`pure fn` でない外部関数を呼ぶか関数の値として参照すると、宣言したモジュールの `External` が R に載ります。宣言に `External` は書きません。
 
 R から `External` を外すのは、そのモジュールで宣言したハンドラの init、release、操作の本体だけです。with も `main` も外しません。そのため、外部関数を呼ぶ普通の関数を書いてもかまいませんが、その関数の R にも `External` が残り、最後はそのモジュールのハンドラの中から呼ぶことになります。
 
@@ -115,7 +115,7 @@ $ emela run main.emel
 [err] oops
 ```
 
-`tagged` の R は `{ External }` で、`TaggedConsole` の操作の本体がそれを外します。ハンドラの外で外部関数を呼ぶと、`External` が残ってエラー（E4301）になります。
+`tagged` の R は `{ External, Io }` で、`TaggedConsole` の操作の本体が `External` を外します。`Io` は with を通っても残り、`main` に与えられます（[エフェクトとハンドラ](/guide/effects/#ホストが与えるもの)）。ハンドラの外で外部関数を呼ぶと、`External` が残ってエラー（E4301）になります。
 
 ```emela check=error
 @external(js, "console.log")
@@ -136,9 +136,13 @@ error[E4301]: effect `Main.External` is not provided in `main`
 - `External` は Immediate です。
 - 外部関数を参照する関数の値は、型の uses に `External` を持ちます。型の許す場所ならどこへでも持ち回れますが、呼べるのはそのモジュールのハンドラの中だけです。
 
-`uses {}` の宣言が正しいかどうかを、コンパイラは検証できません。宣言した人が責任を持ちます。
+`pure fn` の宣言が正しいかどうかを、コンパイラは検証できません。宣言した人が責任を持ちます。`pure` を書けるのは、`suspend` でない外部関数だけです（E5005）。
 
-uses 節に書けるのはホストのエフェクト ProcessHost と PageHost だけです（ほかは E5002）。`uses { ProcessHost }` は、ホストが OS のプロセスでなければ動かないことを表します。この外部関数を呼ぶハンドラは ProcessHost を要求します。ProcessHost は with で消えずに R に残るので、そのハンドラを使う関数は ProcessHost が与えられる `main` やテスト関数から呼ぶことになります。同梱の SystemArgs や SystemFileSystem がこの形です。
+:::caution[外部関数の `uses {}`]
+0.29 までは、純粋な外部関数を `fn sin(x: Float) -> Float uses {}` と書きました。0.30 では警告（W5001）になり、次のマイナーバージョンでエラー（E5002）になります。`emela fmt` と `emela lint --fix` が `pure fn` に書き換えます。
+:::
+
+uses 節に書けるのはホスト種別の ProcessHost と PageHost だけです（ほかは E5002）。`uses { ProcessHost }` は、ホストが OS のプロセスでなければ動かないことを表します。この外部関数を呼ぶハンドラは ProcessHost を要求します。ProcessHost は with で消えずに R に残るので、そのハンドラを使う関数は ProcessHost が与えられる `main` やテスト関数から呼ぶことになります。同梱の SystemArgs や SystemFileSystem がこの形です。
 
 suspend fn の外部関数は JS では Promise を返す関数に対応します。呼び出したタスクは完了まで中断します。
 
@@ -159,7 +163,7 @@ host-demo/
 [pome]
 name = "github.com/acme/host-demo"
 version = "0.1.0"
-emela = "0.29.0"
+emela = "0.30.0"
 ```
 
 ```js
@@ -200,7 +204,7 @@ effect Host {
 fn host_platform() -> String
 
 @external(js, "./host.mjs", "parsePort")
-fn parse_port(text: String) -> Int uses {}
+pure fn parse_port(text: String) -> Int
 
 @external(js, "./host.mjs", "wait")
 suspend fn wait(ms: Int) -> ()
@@ -211,10 +215,7 @@ handler NodeHost: Host {
     n = parse_port(text)
     if n < 0 { fail BadPort(text:) } else { n }
   }
-  suspend fn pause(ms, resume) {
-    wait(ms)
-    resume(())
-  }
+  fn pause(ms) { wait(ms) }
 }
 
 fn main() {
@@ -254,7 +255,7 @@ console.print_line("#{r}") # None
 
 `signal` で `clearTimeout` する `wait` なら、プログラムは 50 ミリ秒ほどで終わります。`signal` を無視する `wait` だと、`None` を出した後もタイマーが残り、プロセスが終わるまで 10 秒かかります。
 
-止まるのはこの形で待つものだけで、ハンドラがコールバックで後から resume する形のものは止まりません。同梱のハンドラ（SystemClock の sleep を含む）はこの形で書かれています。
+同梱のハンドラ（SystemClock の sleep を含む）はこの形で書かれています。
 
 ## ホストの型
 
@@ -265,10 +266,10 @@ console.print_line("#{r}") # None
 type JsValue
 
 @external(js, "JSON.parse")
-fn parse(text: String) -> JsValue uses {}
+pure fn parse(text: String) -> JsValue
 
 @external(js, "JSON.stringify")
-fn stringify(value: JsValue) -> String uses {}
+pure fn stringify(value: JsValue) -> String
 
 fn main() {
   v = parse("{ \"name\": \"alice\",  \"tags\": [1, 2] }")
@@ -282,94 +283,52 @@ Emela からは持ち回ることしかできず、中身を見るにはそれ�
 
 外部関数の引数と戻り値に使えるのは、次の型だけです。
 
-- Int、Int64、Float、Bool、String、Bytes（`Std.Bytes`）、`()`
-- `Array[A]`（`Std.Array`）。A は関数型以外の上の型（`Array[Array[Int]]` や `Array[Bytes]` も渡せます）
+- Int、Int64、UInt8、UInt、UInt64、Float、Bool、String、Bytes（`Std.Bytes`）、`()`
+- `Array[A]`（`Std.Array`）。A は境界を越えられる型（`Array[Array[Int]]` や `Array[Bytes]` も渡せます）
 - `@external type` で宣言した型
-- 上の型だけからなる関数型（コールバック）
 
-List や Option、自分で定義した型は直接は渡せません。ハンドラの中で変換します。並びを渡したいときは Array に変えて渡します。Bytes と Array は境界を越えるときに写されるので、ホスト側で後から書き換えても Emela の値は変わりません。同梱の SystemEnv は `Option[String]` を返したいので、ホストからは「あるか」（Bool）と「値」（String）を別々の外部関数で受け取り、ハンドラの中で `Some` / `None` に組み立てています。
+List、Option、タプル、自分で定義した型、能力の値、関数は渡せず、宣言がエラー（E5006）になります。型引数のある外部関数では、呼ぶ場所で決まった型を検査します。ハンドラの中で変換します。並びを渡したいときは Array に変えて渡します。Bytes と Array は境界を越えるときに写されるので、ホスト側で後から書き換えても Emela の値は変わりません。同梱の SystemEnv は `Option[String]` を返したいので、ホストからは「あるか」（Bool）と「値」（String）を別々の外部関数で受け取り、ハンドラの中で `Some` / `None` に組み立てています。
 
 `()` を返す外部関数は、ホストの戻り値を捨てて `()` を返します。上の `host_print` を `console.log` や `puts` に向けられるのはこのためです。
 
-:::caution[検査の抜け]
-JS のターゲットでは、コンパイラは List や利用者の型の引数を拒まず、内部の表現のまま渡してしまいます（[emela#263](https://github.com/emela-lang/emela/issues/263)）。native のターゲットでは「cannot cross to C」のエラーになります。どちらのターゲットでも、上の型だけを使ってください。
-:::
+native のターゲットは、まだ Array を境界で受け渡せません。エントリからたどれる外部関数が受け取るか返すと、コンパイルエラー（E5204）です。
 
-### コールバック
+### ホストからの通知を待つ
 
-関数型の引数はホストから呼ばれるコールバックになります。
+Emela の関数をホストへ渡すこと（コールバック）はできません。ホストで起きたことは、`@external suspend fn` で起きるまで待って受け取り、続きを Emela の側に書きます。
 
 ```emela check
 import Std.Console.{Console, SystemConsole}
 
 effect Timer {
-  fn later(ms: Int, f: fn() -> String) -> ()
+  suspend fn wait(ms: Int) -> ()
 }
 
-@external(js, "setTimeout")
-fn set_timeout(f: fn() -> String, ms: Int) -> ()
+@external(js, "./timer.mjs", "wait")
+suspend fn host_wait(ms: Int) -> ()
 
 handler JsTimer: Timer {
-  fn later(ms, f) { set_timeout(f, ms) }
+  fn wait(ms) { host_wait(ms) }
 }
 
 fn main() {
   timer <- Timer
   console <- Console
   with SystemConsole, JsTimer {
-    timer.later(10, || dbg("fired"))
-    console.print_line("scheduled")
+    timer.wait(10)
+    console.print_line("fired")
   }
 }
 ```
 
-```console
-$ emela run main.emel
-scheduled
-"fired"
-```
+- 何度も起きること（受信したメッセージなど）は、ホスト側のコードで列に貯め、`suspend fn` の呼び出し1回ごとに1つ返します。待っていない間に起きたことは、貯めなければ失われます。
+- 別の処理と並行に待つときは、待つ側をタスクにします（[並行処理](/guide/concurrency/)）。
+- ホストの関数を使いたいときは、`@external type` の値として持ち、それを呼ぶ外部関数を書きます。
+- イベントの処理中にホストがその場で必要とする答え（`preventDefault` など）は、ホスト側に書きます。
 
-ホストはコールバックを、ハンドラのない状態で、後から呼ぶことがあります。そのため、コールバックの R に載せてよいのは、ホストのエフェクト（ProcessHost と PageHost）と、呼ぶ外部関数を宣言したモジュールの `External` だけです。ほかのエフェクトか能力を使う関数を渡すとエラー（E5003）です。ほかのモジュールの `External` も載せられません。
-
-```emela check=error
-import Std.Clock.{Clock, SystemClock}
-
-@external(js, "setTimeout")
-fn set_timeout(f: fn() -> (), ms: Int) -> ()
-
-effect Timer {
-  suspend fn later(ms: Int) -> ()
-}
-
-handler JsTimer: Timer {
-  suspend fn later(ms, resume) {
-    set_timeout(
-      || {
-        clock <- Clock
-        clock.sleep(1)
-      },
-      ms,
-    )
-    resume(())
-  }
-}
-
-fn main() {
-  with SystemClock, JsTimer {
-    timer <- Timer
-    timer.later(10)
-  }
-}
-```
-
-```text
-error[E5003]: effect `Clock` cannot be used by a callback of external function `set_timeout`: the host calls it without handlers
-   = help: capture the capability of a named item (`with g = H { ... }`) and call its operations
-```
-
-コールバックからファイルや通信を扱いたいときは、Deferred や Queue でタスクに合図を送り、タスクの側で扱います（[並行処理](/guide/concurrency/)）。
-
-native のターゲットは、関数型（コールバック）と Array を境界で受け渡せません。エントリからたどれる外部関数がこれらを受け取るか返すと、コンパイルエラー（E5201、E5204）です。Bytes は 0.29 から渡せます。
+:::caution[0.29 までのコールバック]
+0.29 までは、外部関数の引数に関数型を書いてコールバックを渡せました。0.30 からは境界を越えられない型のエラー（E5006）になります。`@borrowed` もなくなりました。
+:::
 
 ### C の型
 
@@ -379,13 +338,15 @@ native のターゲットは、関数型（コールバック）と Array を境
 |---|---|---|
 | Int | `int32_t` | `int32_t` |
 | Int64 | `int64_t` | `int64_t` |
+| UInt8 | `uint8_t` | `uint8_t` |
+| UInt | `uint32_t` | `uint32_t` |
+| UInt64 | `uint64_t` | `uint64_t` |
 | Float | `double` | `double` |
 | Bool | `bool`（C99 の `_Bool`） | `bool` |
 | String | `const char *`（NUL 終端の UTF-8） | `char *`（NUL 終端。`malloc` で確保したもの） |
 | Bytes | `const uint8_t *data, size_t len`（2つの引数） | `em_bytes`（`emela.h` の構造体。`data` は `malloc` で確保するか、`len` が 0 なら NULL） |
 | `()` | 引数にしない | `void` |
 | `@external type` | `void *` | `void *` |
-| 関数型 | なし（E5201） | なし（E5201） |
 
 C に渡す String と Bytes は呼び出しの間だけ有効です（suspend fn では完了を知らせるまで）。後から使うなら C の側で写します。C から受け取った String と `em_bytes` の `data` は、ランタイムが Emela の値に写した後すぐに `free` します。`size_t` や `int` のような表にない型は、C の側に小さな関数を書いて表の型に直します。
 
@@ -406,7 +367,7 @@ counter/
 [pome]
 name = "github.com/acme/counter"
 version = "0.1.0"
-emela = "0.29.0"
+emela = "0.30.0"
 
 [build]
 target = "native"
@@ -484,20 +445,17 @@ fn counter_close(h: Handle) -> ()
 suspend fn counter_pause(ms: Int) -> ()
 
 handler NativeCounter(handle: Handle): Counter {
-  init { NativeCounter(handle: counter_open(10)) }
+  init { Self(handle: counter_open(10)) }
   release { counter_close(self.handle) }
 
   fn bump() { counter_bump(self.handle) }
   fn label(prefix) { counter_label(self.handle, prefix) }
-  suspend fn pause(ms, resume) {
-    counter_pause(ms)
-    resume(())
-  }
+  fn pause(ms) { counter_pause(ms) }
 }
 
 fn main() {
   console <- Console
-  with SystemConsole, NativeCounter {
+  with SystemConsole, NativeCounter() {
     counter <- Counter
     counter.bump()
     counter.pause(20)
@@ -522,13 +480,53 @@ C の関数は型の表の引数の後ろに完了を待っているタスクを
 
 待ちの登録には `em_after(ms, task, callback, ctx)`（ミリ秒の後）、`em_on_readable` と `em_on_writable`（ファイル記述子の準備ができたら）を使います。待っているタスクが中断されると、`em_on_cancel` で登録したコールバックが呼ばれます（JS の `AbortSignal` にあたります）。
 
+### ホストが自分のイベントループを持つとき
+
+GUI のツールキットのように、ランタイムのスレッドで自分のイベントループを回すホストもあります。ふつうに回すと、その間ほかのタスクが止まります。`em_after` などのコールバックの中でループに入り、その中から `em_run_ready` を呼ぶと、タスクも進みます。
+
+```c
+#include <poll.h>
+#include <stdbool.h>
+#include "emela.h"
+
+static bool open_;
+
+/* ウィンドウのイベントループの代わり。閉じられるまで回る */
+static void window_loop(em_task *task, void *ctx) {
+  (void)ctx;
+  em_wait waits[16];
+  struct pollfd fds[16];
+  while (open_ && em_run_ready()) {
+    int64_t ms;
+    size_t n = em_waits(waits, 16, &ms);
+    if (n > 16) n = 16;
+    for (size_t i = 0; i < n; i++) {
+      fds[i] = (struct pollfd){.fd = waits[i].fd, .events = waits[i].writes ? POLLOUT : POLLIN};
+    }
+    if (open_) poll(fds, (nfds_t)n, (int)ms);
+  }
+  em_complete_unit(task);
+}
+
+void window_run(em_task *task) {
+  open_ = true;
+  em_after(0, task, window_loop, NULL);
+}
+
+void window_close(void) { open_ = false; }
+```
+
+- `em_run_ready()` は、期限の来たタイマー、準備のできたファイル記述子、届いた完了を、待たずに処理します。`false` を返したらプログラムの実行は終わっているので、ホストはループを抜けます。
+- `em_waits(waits, cap, &ms)` は、ランタイムが待っているファイル記述子を配列に書き、その数を返します。`ms` は次のタイマーまでのミリ秒で、すぐにすることがあれば 0、タイマーがなければ -1 です。書かれたファイル記述子から、ホストが読んではいけません。
+- 呼べるのは、`em_after`、`em_on_readable`、`em_on_writable` のコールバックの中です。外部関数の中や `em_on_cancel` のコールバックのように、Emela のコードが走っている間に呼ぶと、プログラムは異常終了します。
+
 ## 例外と失敗
 
 外部関数が投げた例外は defect になります。Promise の拒否も同じです。
 
 ```emela check
 @external(js, "JSON.parse")
-fn parse_int(text: String) -> Int uses {}
+pure fn parse_int(text: String) -> Int
 
 fn main() {
   dbg(parse_int("42")) # 42
@@ -556,7 +554,7 @@ effect Numbers {
 }
 
 @external(js, "Number")
-fn js_number(text: String) -> Float uses {}
+pure fn js_number(text: String) -> Float
 
 handler JsNumbers: Numbers {
   fn parse(text) {
@@ -594,11 +592,11 @@ $ emela run main.emel
 
 ```emela check
 @external(js, "Math.cbrt")
-fn cbrt(x: Float) -> Float uses {}
+pure fn cbrt(x: Float) -> Float
 
 @external(js, "Math.log2")
 @external(c, "log2")
-fn log2(x: Float) -> Float uses {}
+pure fn log2(x: Float) -> Float
 
 fn main() {
   dbg(log2(8.0))
@@ -613,7 +611,7 @@ error: external function `cbrt` has no `@external(c, ...)` for target `native`
   = help: add `@external(c, ...)`, or avoid calling it from the entry
 ```
 
-`_ = dbg(cbrt(27.0))` の行を消せば、`cbrt` はたどれなくなり、C でもビルドできます。だから `with Platform` と書いても、Http を使わなければ、Http の注釈のないターゲットでビルドできます。この検査は build、run、test でします。`emela check` と LSP はターゲットを決めないので、しません。
+`_ = dbg(cbrt(27.0))` の行を消せば、`cbrt` はたどれなくなり、C でもビルドできます。だから `with Platform()` と書いても、Http を使わなければ、Http の注釈のないターゲットでビルドできます。この検査は build、run、test でします。`emela check` と LSP はターゲットを決めないので、しません。
 
 ## 依存の Pome
 

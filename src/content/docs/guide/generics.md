@@ -159,7 +159,7 @@ type `A` does not implement `Ord`
 
 呼ぶ側では、渡した型が制約を満たすかを検査します。Float は Ord を満たさないので、`max_of(1.5, 2.5)` はエラーです。Trait の詳細は [Trait](/guide/traits/) にあります。
 
-効果の集合には `Immediate` の制約（`[R: Immediate]`）を付けられます。中断しない関数だけを受けたい場所で使います（[外部関数](/guide/external/)）。
+効果の集合には `Immediate` の制約（`[R: Immediate]`）を付けられます。中断しない関数だけを受けたい場所で使います（[中断する操作](/guide/suspend/#immediate)）。
 
 `List` や `Option` のような型構成子そのものを型引数に渡すこと（高カインド型）はできません。`List.map` と `Option.map` は別々の関数です。
 

@@ -7,7 +7,7 @@ description: JS・WASM・native の Tier と出力、実行に要るもの、数
 このページは仕様の [16 章 ターゲット](https://github.com/emela-lang/emela/blob/main/spec/targets/16-targets.md) と、[JS](https://github.com/emela-lang/emela/blob/main/spec/targets/js.md)、[native](https://github.com/emela-lang/emela/blob/main/spec/targets/native.md)、[WASM](https://github.com/emela-lang/emela/blob/main/spec/targets/wasm.md) の各節を日本語でまとめたものです。規範となるのは英語の [仕様](https://github.com/emela-lang/emela/tree/main/spec) で、食い違うときは仕様に従います。
 :::
 
-同じ Emela のプログラムはどのターゲットでも同じ観測可能な結果を返さなければなりません。そのため数値と文字列の意味をターゲットから独立に定めています。
+同じ Emela のプログラムはどのターゲットでも同じ観測可能な結果を返さなければなりません（`EMELA_CC_ARGS` のフラグによっては、native の実行ファイルは例外です）。そのため数値と文字列の意味をターゲットから独立に定めています。
 
 ## ターゲットと Tier
 
@@ -29,15 +29,13 @@ emela run --target native main.emel   # cc で実行ファイルを作って動�
 
 `--target` を省くと、`Pome.toml` の `[build].target`、それもなければ `js` になります（[emela コマンド](/tools/cli/)）。`emela doctor` は、各ターゲットが使うプログラムがあり、版が足りているかを確かめます。
 
-0.28 まで `native` の古い名前として読んだ `c` は、0.29 で取り除きました。`--target c`、`[build].target = "c"`、`[pome].targets` の `"c"` はどれも知らないターゲットです（`[build].target` なら E2302）。`native` に書き換えます。
-
 ### 対象のホスト
 
-- JS のターゲットはサーバーで動くホストを前提にします。Node.js 22 以降か Bun 1.4.3 以降です。`emela run` と `emela test` が起動するホストは環境変数 `EMELA_JS_HOST` で選びます。
+- JS のターゲットはサーバーで動くホストを前提にします。Node.js 22 以降か Bun 1.4.3 以降です。`emela run` と `emela test` が起動するホストは環境変数 `EMELA_JS_HOST` で選びます。`EMELA_NODE` は 0.30 でなくなりました。
 - `emela build` が書く `main.mjs` は、JS のホストを `main.mjs` で起動すると（`node target/emela/js/main.mjs`）、`main` を引数なしで実行します。`main.mjs` の後ろの引数がプログラムの引数（`Args`）になり、標準エラーへの出力と終了コードは `emela run` と同じです。ほかのモジュールから import したときは `main` を実行しません。HTTP サービスは `serve.mjs` で起動します。
 - ブラウザはターゲットではありません。platform のハンドラ（[プラットフォーム](/std/platform/)）は、ブラウザでの動きを規定しません。
 - WASM のターゲットは WASI 0.3 のコンポーネントを出力し、`wasmtime run -S p3=y main.wasm` で動かします。外部のツールチェーンは使いません。
-- native のターゲットは、コンパイラを動かしているマシン向けにだけビルドします。ほかの OS や CPU 向けのクロスビルドはしません。対象は macOS（arm64）と glibc の Linux（x86_64）です。ほかの POSIX のシステムでも動くことはありますが、試験はしていません。Windows は対象外です。
+- native のターゲットは、コンパイラを動かしているマシン向けにだけビルドします。ほかの OS や CPU 向けのクロスビルドはしません。対象は macOS（arm64）と glibc の Linux（x86_64）です。ほかの POSIX のシステムでも動くことはありますが、試験はしていません。Windows（x86_64）では JS と WASM のターゲットが使えます。native は対象外です。
 
 ### 出力先
 
@@ -55,20 +53,18 @@ JS と WASM は、言語のすべての構文を出力できます。違いは�
 |---|---|---|
 | `wasm` | 利用者が書いた `@external(wasm, ...)` と `@export(wasm, ...)` | コードのないコンパイル時のエラー |
 | `wasm` | 標準入力（`SystemStdin`） | エントリからたどれると E5001 |
-| `native` | `String.length`、`String.chars`、区切りが空文字列の定数の `String.split`（書記素クラスタの表が要る） | コードのないコンパイル時のエラー |
-| `native` | 区切りが実行時に空文字列になる `String.split` を、ASCII でない文字列に使う | 実行時の defect |
-| `native` | コールバックを取るか返す外部関数 | E5201 |
-| `native` | 境界の型に `Array` を含む外部関数と export（`Bytes` は 0.29 から渡せる） | E5204 |
+| `native` | 境界の型に `Array` を含む外部関数と export | E5204 |
 | `native` | HTTP サービス（`@entry(Http.serve)`） | E5203 |
 | `native` | 中断しうる export の fn | E5202 |
 | `native`、`wasm` | `Std.Http` のクライアント（`SystemHttp` は JS にだけ実装がある） | E5001 |
-| `native`、`wasm` | `Std.Tcp` の操作（0.29.0 の `SystemTcp` は JS にだけ実装がある） | E5001 |
+| `wasm` | プログラムの起動（`SystemCommand`） | E5001 |
+| `native`、`wasm` | `Std.Tcp` の操作（`SystemTcp` は JS にだけ実装がある） | E5001 |
 
-:::caution[仕様と 0.29.0 の違い]
-仕様の `[target.wasm.external]` は、`SystemClock.sleep` と `Std.FileSystem` も WASM ではまだ使えないとしています。emela 0.29.0 ではどちらも動きます。`emela run --target wasm` はプロジェクトのディレクトリを `wasmtime run --dir` で渡します。
+:::caution[仕様と 0.30.0 の違い]
+仕様の `[target.wasm.external]` は、`SystemClock.sleep` と `Std.FileSystem` を WASM ではまだ使えないとし、`SystemTcp` は使えるとしています。emela 0.30.0 では sleep と `Std.FileSystem` は動き、`SystemTcp` は E5001 です。`emela run --target wasm` はプロジェクトのディレクトリを `wasmtime run --dir` で渡します。
 :::
 
-検査するのはエントリからたどれる関数だけです。たどれない関数に使えないものが含まれていても、コンパイル時のエラーにはなりません。`with Platform` と書いても、`Http` を実際に使わなければ native と WASM でビルドできます。
+検査するのはエントリからたどれる関数だけです。たどれない関数に使えないものが含まれていても、コンパイル時のエラーにはなりません。`with Platform()` と書いても、`Http` を実際に使わなければ native と WASM でビルドできます。
 
 ## 数値
 
@@ -76,7 +72,8 @@ JS と WASM は、言語のすべての構文を出力できます。違いは�
 |---|---|
 | Int の範囲 | -2,147,483,648 から 2,147,483,647 |
 | Int64 の範囲 | -2^63 から 2^63 - 1 |
-| 整数のあふれ | 2の補数で巻き戻る。defect にはならない |
+| UInt8、UInt、UInt64 の範囲 | 0 から 2^8 - 1、2^32 - 1、2^64 - 1 |
+| 整数のあふれ | 2の補数で巻き戻る。符号なしの型は 2^n を法として巻き戻る。defect にはならない |
 | 整数の除算 | 0の方向へ切り捨てる。剰余の符号は被除数に従う |
 | 整数のゼロ除算 | defect |
 | Float | IEEE 754 binary64。ゼロ除算は IEEE のとおり無限大か NaN になる。`%` は fmod（被除数の符号） |
@@ -112,7 +109,7 @@ JS、WASM、native のどれで動かしても、コメントのとおりの値�
 
 ### 比較の関数
 
-- `Float.compare` と、Int、Int64、Float の `min` と `max` は、全順序で比べます。Float では、この順序は演算子の `<` と違います。
+- `Float.compare` と、整数の型と Float の `min` と `max` は、全順序で比べます。Float では、この順序は演算子の `<` と違います。
 - `Float.compare` は NaN を一番大きい値とし、NaN どうしは Equal、`0.0` と `-0.0` も Equal とします。
 - `min` と `max` はこの順序で選び、等しいときは第1引数を返します。NaN が一番大きいので、片方だけが NaN のとき `Float.min` はもう片方を、`Float.max` は NaN を返します。
 - `abs` は最小値で巻き戻って最小値を返します。
@@ -173,8 +170,8 @@ fn main() {
 
 相互再帰の末尾呼び出しは保証しません。仕様では、コンパイラが相互再帰の末尾呼び出しを検出して警告し、escape の対象と with の本体の中の、末尾呼び出しに見える自分自身への呼び出しには linter が「保証されない」と警告します。
 
-:::caution[0.29.0 との違い]
-emela 0.29.0 は、相互再帰の末尾呼び出しにまだ警告を出しません。
+:::caution[0.30.0 との違い]
+emela 0.30.0 は、相互再帰の末尾呼び出しにまだ警告を出しません。
 :::
 
 ```emela check
@@ -207,13 +204,13 @@ fn main() {
 
 ### JS
 
-- 境界の値の表現は次のとおりです。Int は number、Int64 は bigint、Float は number、Bool は boolean、String は string、Bytes は `Uint8Array`、`Array[A]` は JS の `Array`、`()` は `undefined`、`@external type` はホストのオブジェクトそのもの、関数型は JS の関数です。
+- 境界の値の表現は次のとおりです。Int、UInt8、UInt は number、Int64 と UInt64 は bigint、Float は number、Bool は boolean、String は string、Bytes は `Uint8Array`、`Array[A]` は JS の `Array`、`()` は `undefined`、`@external type` はホストのオブジェクトそのものです。関数型は境界を越えられません（E5006）。
 - Bytes が来るはずの位置の値は `instanceof Uint8Array` を満たさなければなりません（Node.js の `Buffer` はよい）。Array が来るはずの位置の値は `Array.isArray` を満たさなければなりません。満たさなければ defect です。
+- UInt8、UInt、UInt64 が来るはずの位置の値は、その型の範囲の整数でなければなりません。範囲の外なら defect です。
 - JS から受け取った文字列に対になっていないサロゲートが含まれるときは、境界で置換文字（U+FFFD）に直します。
 - 外部関数が投げた例外は defect です。
 - suspend fn の外部関数が Promise でない値を返したときは、解決した値として扱います。
 - ランタイムは suspend fn の外部関数の最後の引数に `AbortSignal` を足して渡し、待っているタスクが中断されると abort します。止めないと、結果を捨てても通信やタイマーが残り、プロセスが終わりません。
-- suspend fn の操作の実装の中で外部関数を待っているときも、resume の前に呼び出し元が中断されれば、実装を巻き戻して abort します。
 - `@export(js, "name")` の fn は `main.mjs` の名前付き export になります。中断しうる fn は Promise を返します。
 
 ### native（C）
@@ -222,6 +219,7 @@ fn main() {
 |---|---|---|
 | Int | `int32_t` | `int32_t` |
 | Int64 | `int64_t` | `int64_t` |
+| UInt8、UInt、UInt64 | `uint8_t`、`uint32_t`、`uint64_t` | 同じ |
 | Float | `double` | `double` |
 | Bool | `bool` | `bool` |
 | String | `const char *`（NUL 終端の UTF-8） | `char *`（`malloc` で確保した NUL 終端） |
@@ -246,7 +244,8 @@ native の suspend fn の外部関数は、引数の後ろに `em_task *task` �
 - 完了の関数はどのスレッドからも呼べます。ほかの `em_` の関数は、ランタイムのスレッド（外部関数の中と、ランタイムが呼ぶコールバックの中）からだけ呼べます。
 - 待ちの登録は `em_after(ms, task, callback, ctx)`、`em_on_readable(fd, task, callback, ctx)`、`em_on_writable(fd, task, callback, ctx)` です。中断の知らせは `em_on_cancel(task, callback, ctx)` で受けます。
 - 待っているタスクが中断された後も、C の側は完了の関数をちょうど1回呼びます（値は捨てられます）。
-- 別のスレッドに task を渡すホストの関数は、自分で待ちを登録してイベントループを待たせておきます。別のスレッドが持つ task だけでは、起動が止まったとみなされます。
+- 別のスレッドに task を渡すホストの関数は、自分で待ちを登録してイベントループを待たせておきます。別のスレッドが持つ task だけでは、起動が止まったとみなされ、待っている呼び出しは枯渇の defect になります（[ホストの完了が来ないとき](/reference/semantics/#ホストの完了が来ないとき)）。
+- コールバックの中でホスト自身のイベントループを回すとき（GUI など）は、`em_run_ready()` を呼ぶと、待たずに進められる分だけランタイムを進めます。`em_waits` は、ランタイムが待っているファイル記述子と、次のタイマーまでの時間を知らせます（[例](/guide/external/#ホストが自分のイベントループを持つとき)）。
 
 ## 規定しない点
 
@@ -254,8 +253,8 @@ native の suspend fn の外部関数は、引数の後ろに `em_task *task` �
 
 - 値のメモリ上の表現と、解放のタイミング
 - Trait の実装方式（辞書渡しか、型ごとの複製か）
-- 継続の実装方式
-- 実行可能なタスクが複数あるときの実行順序
+- 中断した呼び出し元を止めて続ける方式
+- 切り替えのときにホストの完了を取り込む間隔
 - 必要なメモリを得られなかったプログラムの結果（defect になるか、release が走るか、`Exit.attempt` で観測できるか、何を出力するか、終了コード）
 
 ## 参考: 想定する実装方式
@@ -268,7 +267,7 @@ native の suspend fn の外部関数は、引数の後ろに `em_task *task` �
 | fn の操作 | ハンドラを引数で渡して直接呼ぶ | 同じ | 同じ |
 | suspend fn に到達する関数 | ジェネレータに変換する | ステートマシンに変換する。Stack Switching が使えるようになれば差し替える | ステートマシンに変換する（WASM と同じ低い IR から出す） |
 | 多相な R の関数（`List.map` の `R(f)`） | 元の関数は中断しない出力のままにし、中断しうる関数を渡す呼び出しのために「中断用の写し」（`List.map$suspend8`）を別に出力する（特殊化） | ジェネリクスと一緒に単相化する | 同じ |
-| Async | ハンドラの値を持たないので、証拠の表に載せない。R が Async だけの main とテスト関数は引数なしで呼ぶ | 同じ | 同じ |
+| Async と `Io` | ハンドラの値を持たないので、証拠の表に載せない。R がこれだけの main とテスト関数は引数なしで呼ぶ | 同じ | 同じ |
 | エラー | 戻り値として返す | 同じ | 同じ |
 | defect | 専用クラスの例外 | 戻り値で明示的に伝える（例外を使わない） | 同じ |
 | メモリ管理 | ホストの GC | 線形メモリ上の参照カウント（Perceus 方式） | 参照カウント（Perceus 方式） |

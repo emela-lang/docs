@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "emela",
   "scopeName": "source.emela",
-  "fileTypes": ["emel"],
+  "fileTypes": ["emel", "emelx"],
   "patterns": [{ "include": "#code" }],
   "repository": {
     "code": {
@@ -70,7 +70,7 @@
     "keywords": {
       "patterns": [
         {
-          "match": "\\b(if|else|match|fail|escape|use|with|assert)\\b",
+          "match": "\\b(if|else|match|where|fail|escape|use|with|assert|loop|for|break|ensure|instead)\\b",
           "name": "keyword.control.emela"
         },
         {
@@ -78,11 +78,11 @@
           "name": "keyword.declaration.emela"
         },
         {
-          "match": "\\b(pub|opaque|suspend)\\b",
+          "match": "\\b(pub|opaque|suspend)\\b|\\bpure\\b(?=\\s+fn\\b)",
           "name": "storage.modifier.emela"
         },
         {
-          "match": "\\b(implements|for|fails|derive|init|release|of|default|by)\\b",
+          "match": "\\b(fails|uses|derive|init|release|of|by)\\b|\\bprovide\\b(?=\\s*\\{)|\\bscoped\\b(?=\\s+with\\b)|\\bdyn\\b(?=\\s+handler\\b)",
           "name": "keyword.other.emela"
         },
         {
@@ -100,7 +100,7 @@
     "types": {
       "patterns": [
         {
-          "match": "\\b(Int|Int64|Float|Bool|String|Never|List|Option|Ordering)\\b",
+          "match": "\\b(Int|Int64|UInt8|UInt|UInt64|Float|Bool|String|Never|List|Option|Ordering)\\b",
           "name": "support.type.builtin.emela"
         },
         { "match": "\\b[A-Z][A-Za-z0-9]*\\b", "name": "entity.name.type.emela" }

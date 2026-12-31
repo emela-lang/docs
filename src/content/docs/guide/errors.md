@@ -42,6 +42,8 @@ fn main() {
 
 エラーはタグ名（`NotFound`）で区別します。フィールドは中身の値で、`NotFound(id: 1)` と `NotFound(id: 2)` は同じエラーです。関数が起こしうるエラーは、このタグの集合 E として型に出ます。ただし集合になるのは E の中だけで、「NotFound か Unauthorized のどちらか」という値の型は作れません。
 
+エラーのフィールドに能力の値（`use Db`）や `Task` を持たせることはできません（E4411）。エラーに乗って能力が with の外へ出てしまうからです。能力を呼ぶ側に返したいときは、エラーではなく戻り値に入れます。
+
 ## fail で失敗する
 
 `fail e` は、今の計算をエラー `e` で終わらせます。
@@ -171,7 +173,7 @@ fn load(id: Int) -> User fails NotFound | DbError { ... }
 
 戻り値の型を省くと、E も推論されます。`-> Int` だけ書くと「失敗しない」の意味になり、本体で受けていないエラーがあればコンパイルエラーです。`fails` を書くと E はその集合に決まり、その外のエラーは起こせません。複数のエラーは `|` で区切ります。
 
-推論された E は普段ソースに出ず、[エディタ](/tools/editors/)の LSP が表示します。公開する関数には `fails` を書いておくと、変更が型の食い違いとして分かります。
+推論された E は普段ソースに出ず、[エディタ](/tools/editors/)の LSP が表示します。公開する関数には戻り値の型と `fails` を書いておくと、変更が型の食い違いとして分かります。`pub fn` の戻り値の型や `uses` を省くと `emela lint` が警告（W3003）し、`emela lint --fix` が推論した型を書き込みます。
 
 ### 関数を受け取るとき
 
@@ -266,7 +268,7 @@ handler FakeDb: Db {
   init {
     console <- Console
     console.print_line("open")
-    FakeDb
+    Self
   }
   release {
     console <- Console
@@ -277,7 +279,7 @@ handler FakeDb: Db {
 
 fn main() {
   db <- Db
-  with SystemConsole, FakeDb {
+  with SystemConsole, FakeDb() {
     _ = db.query("select 1")
   }
 }
@@ -321,11 +323,13 @@ $ echo $?
 
 - `exit_code(n)` は 0 から 255 の終了コードを作ります。範囲の外は defect です。`EXIT_SUCCESS`（0）と `EXIT_FAILURE`（1）もあります。
 - ExitCode はただの値で、作るのにエフェクトもハンドラも要りません。
-- 1、101、130 も選べます。その場合、エラー、defect、中断とは終了コードでは見分けられず、標準エラーに出る行でだけ見分けられます。
+- 1 と 101 も選べます。その場合、エラーや defect とは終了コードでは見分けられず、標準エラーに出る行でだけ見分けられます。
 - `main` の戻り値の型は `()` か `ExitCode` にします。ほかの型を返す `main` は警告（W3001）になり、値は捨てられます。
 
 ## Result 型と ? 演算子はない
 
-Result 型、`?` 演算子、try / catch、mapError はありません。失敗を伝えるだけなら何も書かず、受けるときは `escape`、別のエラーに変えるときは escape の腕で `fail` します。Option との行き来は `Option.or_fail` と `Some(...) escape` で足ります。
+try / catch や mapError はなく、Result 型と `?` 演算子も標準では使えません。失敗を伝えるだけなら何も書かず、受けるときは `escape`、別のエラーに変えるときは escape の腕で `fail` します。Option との行き来は `Option.or_fail` と `Some(...) escape` で足ります。
+
+値と失敗を短く行き来する後置の `!`、`?` と `Result` 型は、[実験的な機能](/guide/experimental/#option-error-operators)として試せます。
 
 副作用と組み合わせたエラーは、エフェクトの操作の `fails` に書きます（[エフェクトとハンドラ](/guide/effects/)）。

@@ -15,12 +15,14 @@ pub effect Clock {
 }
 ```
 
-`suspend fn` の操作は、呼び出し元を中断させることがあります。いつ続きを実行するかはハンドラが決めます。ハンドラは最後の引数に `resume` を受け取り、`resume(値)` を呼んだところで呼び出し元が続きを始めます。呼ぶ側の書き方は普通の呼び出しと同じで、印は付きません。
+`suspend fn` の操作は、結果が出るまで呼び出し元を待たせることがあります。その間、ほかのタスクが動けます（次のページ）。呼ぶ側の書き方は普通の呼び出しと同じで、印は付きません。
 
-`NoWait` は、待たずにその場で `resume` する `Clock` のハンドラです。`with NoWait` の中では、同じ `countdown` がすぐに終わります。テストで時間を待ちたくないときは、こうしたハンドラに差し替えます。
+ハンドラでの実装は、普通の操作と同じく `fn` と書き、本体の値が操作の結果になります。本体の中で、ほかの待つ操作を呼んでもかまいません。
+
+`NoWait` は、待たずにすぐ戻る `Clock` のハンドラです。`with NoWait` の中では、同じ `countdown` がすぐに終わります。テストで時間を待ちたくないときは、こうしたハンドラに差し替えます。
 
 > **試してみよう**
-> `NoWait` の `resume(())` の前に `clock <- Clock` と `clock.sleep(100)` を足して、本当に待つハンドラに変えてみてください。
+> `NoWait` の `sleep` の最後に `clock <- Clock` と `clock.sleep(100)` を足して、本当に待つハンドラに変えてみてください。
 
 ```emela check tour
 import Std.Clock.{Clock}
@@ -38,10 +40,9 @@ fn countdown(n: Int) {
 }
 
 handler NoWait: Clock {
-  suspend fn sleep(ms, resume) {
+  fn sleep(ms) {
     console <- Console
     console.print_line("(skip #{ms}ms)")
-    resume(())
   }
   fn now() {
     clock <- Clock
@@ -50,7 +51,7 @@ handler NoWait: Clock {
 }
 
 fn main() {
-  with Platform {
+  with Platform() {
     countdown(3)
     with NoWait {
       countdown(2)

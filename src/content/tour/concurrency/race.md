@@ -34,7 +34,7 @@ fn fetch(name: String, ms: Int) -> String {
 
 fn main() {
   console <- Console
-  with Platform {
+  with Platform() {
     first = Task.race([|| fetch("mirror a", 300), || fetch("mirror b", 100)])
     console.print_line("race: #{first}")
     slow = Task.timeout(150, || fetch("slow", 500))

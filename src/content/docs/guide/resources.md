@@ -26,7 +26,7 @@ handler MemoryStore(prefix: String): Store {
     console <- Console
     prefix = config.prefix()
     console.print_line("open store #{prefix}")
-    MemoryStore(prefix:)
+    Self(prefix:)
   }
 
   release {
@@ -39,7 +39,7 @@ handler MemoryStore(prefix: String): Store {
 
 fn main() {
   console <- Console
-  with SystemConsole, EnvConfig, MemoryStore {
+  with SystemConsole, EnvConfig, MemoryStore() {
     store <- Store
     console.print_line(store.get("alice"))
     console.print_line(store.get("bob"))
@@ -76,7 +76,7 @@ handler MemoryStore(prefix: String): Store {
   init {
     console <- Console
     console.print_line("open")
-    MemoryStore(prefix: "v1")
+    Self(prefix: "v1")
   }
   release {
     console <- Console
@@ -88,7 +88,7 @@ handler MemoryStore(prefix: String): Store {
 fn main() {
   console <- Console
   with SystemConsole {
-    r = with MemoryStore {
+    r = with MemoryStore() {
       console.print_line("body")
       if True { fail Boom }
       "unreachable"
@@ -110,7 +110,7 @@ recovered
 
 ### ハンドラの値を作れる場所
 
-ハンドラの値（`MemoryStore(prefix: ...)`）を作れるのは、そのハンドラの init の中だけです。外で作れると、init と release を飛ばせてしまいます。
+ハンドラの値は、そのハンドラの init の中で `Self(...)` と書いて作ります。引数にはすべてのフィールドを書き、フィールドのないハンドラなら `Self` だけです。init の外では作れません。外で作れると、init と release を飛ばせてしまいます。
 
 ```emela check=error
 effect Counter {
@@ -118,7 +118,7 @@ effect Counter {
 }
 
 handler Fixed(n: Int): Counter {
-  init { Fixed(n: 1) }
+  init { Self(n: 1) }
   fn next() { self.n }
 }
 
@@ -127,12 +127,12 @@ fn make() { Fixed(n: 2) }
 
 ```text
 handler `Fixed` can only be constructed in its own `init`
-  = help: use `with Fixed { ... }`; `init` and `release` run there
+  = help: use `with Fixed(...) { ... }`; `init` and `release` run there
 ```
 
-init の中では、ハンドラの名前の代わりに `Self(...)` と書いても同じ値を作れます（フィールドのないハンドラなら `Self`）。
+init の中でもハンドラの名前では値を作れません（E4014）。0.29 までは `Fixed(n: 1)` とも書けました。`emela lint --fix` が `Self(...)` に書き換えます。ハンドラの値をパターンで分けることもできない（E4015）ので、フィールドは `self.n` で読みます。
 
-init は引数を取れます。`init(prefix: String) { MemoryStore(prefix:) }` と書き、with では `with MemoryStore(prefix: "v1") { ... }` のように渡します。引数は with に入る前、with の外で評価されます。設定をエフェクトから受け取るときは、最初の例の `Config` のように init で別名を付けて呼びます。
+init は引数を取れます。`init(prefix: String) { Self(prefix:) }` と書き、with では `with MemoryStore(prefix: "v1") { ... }` のように渡します。引数は with に入る前、with の外で評価されます。設定をエフェクトから受け取るときは、最初の例の `Config` のように init で別名を付けて呼びます。
 
 ### 依存と初期化の順序
 
@@ -157,7 +157,7 @@ handler EnvConfig: Config {
   init {
     console <- Console
     console.print_line("init config")
-    EnvConfig
+    Self
   }
   release {
     console <- Console
@@ -171,7 +171,7 @@ handler LocalDb(url: String): Db {
     config <- Config
     url = config.url()
     if url == "db://down" { fail ConnectFailed(url:) }
-    LocalDb(url:)
+    Self(url:)
   }
   release {
     console <- Console
@@ -183,7 +183,7 @@ handler LocalDb(url: String): Db {
 fn main() {
   console <- Console
   with SystemConsole {
-    with EnvConfig, LocalDb {
+    with EnvConfig(), LocalDb() {
       console.print_line("body")
     } escape {
       ConnectFailed(url:) -> console.print_line("cannot connect to #{url}")
@@ -264,8 +264,9 @@ no missing.txt
 ```
 
 - メンバーの引数は内側のハンドラの init の引数で、`fails` はその init の E です。
-- with では `x = Files.Open(引数)` の形で開きます。最も内側で Files を供給するハンドラの Open の init が走り、x はその能力の値になります。with を抜けるときに release が走ります。能力の値 `fs: use Files` からは `fs.Open(引数)` で開けます。
-- メンバーで開いたエフェクトは名前では供給されません。束縛した x を通してだけ使います。同じ with に `Files.Open` を2つ並べても、a と b はそれぞれのファイルを指します。
+- with では `x = Files.Open(引数)` の形で開きます。引数がなくても `()` を付けます。最も内側で Files を供給するハンドラの Open の init が走り、x はその能力の値になります。with を抜けるときに release が走ります。能力の値 `fs: use Files` からは `fs.Open(引数)` で開けます。
+- 名前を付けて開くと、開いたハンドラは x を通してだけ使います。同じ with に `Files.Open` を2つ並べても、a と b はそれぞれのファイルを指します。
+- 名前を付けずに `with Files.Open("a.txt") { ... }` と書くと、ほかのハンドラと同じく、そのエフェクト（ここでは ReadFile）を名前で供給します。
 - 実装する側は、メンバーと同じ名前の内側のハンドラを書きます。括弧の中はそのフィールドで、init はメンバーと同じ名前と型の引数を取ります。内側のハンドラが使うエフェクト（上の Console）は外側のハンドラ（MemoryFiles）の依存になります。
 - init の中でもメンバーを式として開けます（`first = Files.Open(path)`）。開いたハンドラは、開いた側のハンドラが release された後に、開いた順の逆に release されます。開いた能力は `use ReadFile` 型のフィールドに持てます。
 - `suspend handler Open(...)` と宣言したメンバーは、開くときと閉じるときに中断できます（[中断する操作](/guide/suspend/)）。
@@ -294,7 +295,7 @@ handler EnvConfig: Config {
   init {
     console <- Console
     console.print_line("init config")
-    EnvConfig
+    Self
   }
   release {
     console <- Console
@@ -309,7 +310,7 @@ handler LocalDb(url: String): Db {
     console <- Console
     url = config.url()
     console.print_line("connect #{url}")
-    LocalDb(url:)
+    Self(url:)
   }
   release {
     console <- Console
@@ -322,7 +323,7 @@ handler DbCache: Cache {
   init {
     console <- Console
     console.print_line("init cache")
-    DbCache
+    Self
   }
   release {
     console <- Console
@@ -335,9 +336,9 @@ handler DbCache: Cache {
 }
 
 layer AppLive {
-  DbCache
-  LocalDb
-  EnvConfig
+  DbCache()
+  LocalDb()
+  EnvConfig()
 }
 
 handler TestConfig: Config {
@@ -347,10 +348,10 @@ handler TestConfig: Config {
 fn main() {
   console <- Console
   cache <- Cache
-  with SystemConsole, AppLive {
+  with SystemConsole, AppLive() {
     console.print_line(cache.get("a"))
   }
-  with SystemConsole, AppLive, TestConfig {
+  with SystemConsole, AppLive(), TestConfig {
     console.print_line(cache.get("b"))
   }
 }
@@ -372,20 +373,56 @@ release cache
 disconnect db://test
 ```
 
-layer の中にはハンドラか、別の layer を並べます。並び順は意味を持たず、初期化の順序はコンパイラが依存から決めます。上の例では `DbCache` を先に書いていますが、操作が Db を使うので LocalDb の後に初期化されます。
+layer の中にはハンドラ、ハンドラのメンバー、別の layer を並べます。`x = H` と `X by S` の項目は書けません。並び順は意味を持たず、初期化の順序はコンパイラが依存から決めます。上の例では `DbCache` を先に書いていますが、操作が Db を使うので LocalDb の後に初期化されます。
 
-with に書いた layer は中のハンドラに展開してから並べられます。一部だけ差し替えるときは、`with AppLive, TestConfig { ... }` のように後ろに並べます。上書きされた EnvConfig は初期化もされないので、2回目の実行では `init config` が出ていません。
+with に書いた layer は中のハンドラに展開してから並べられます。一部だけ差し替えるときは、`with AppLive(), TestConfig { ... }` のように後ろに並べます。上書きされた EnvConfig は初期化もされないので、2回目の実行では `init config` が出ていません。
 
 layer の中で満たされない依存はエラーにならず、with の R に残ります。そのため、一部の依存を外から与える layer も書けます。main とテストでは R が空でなければならないので、そこで供給を忘れるとエラーになります。
 
 ```emela
 layer Storage {
-  DbCache
-  LocalDb      # init で Config を使っている
+  DbCache()
+  LocalDb()      # init で Config を使っている
 }
 
 fn main() {
-  with SystemConsole, Storage { ... }    # Config が供給されていない
+  with SystemConsole, Storage() { ... }    # Config が供給されていない
+}
+```
+
+layer は引数も取れます。型を書いた引数を名前の後ろに並べ、項目の引数の中で使います。項目の引数に書けるのは純粋な式だけです。
+
+```emela check
+effect Config {
+  fn url() -> String
+}
+
+effect Db {
+  fn query(sql: String) -> String
+}
+
+handler FixedConfig(url: String): Config {
+  init(url: String) { Self(url:) }
+  fn url() { self.url }
+}
+
+handler LocalDb: Db {
+  fn query(sql) {
+    config <- Config
+    "#{sql} @ #{config.url()}"
+  }
+}
+
+layer AppLive(host: String) {
+  FixedConfig(url: "db://#{host}")
+  LocalDb
+}
+
+fn main() {
+  db <- Db
+  with AppLive(host: "local") {
+    _ = dbg(db.query("select 1")) # "select 1 @ db://local"
+  }
 }
 ```
 
@@ -393,12 +430,12 @@ fn main() {
 
 同梱のホスト用のハンドラは2つの layer にまとめてあります。
 
-| layer | 中身 | 要るホストのエフェクト |
+| layer | 中身 | ホストに求めるもの |
 |---|---|---|
 | `Platform`（`Std.Platform`） | SystemConsole、SystemClock、SystemRandom、SystemHttp | Async |
-| `Process`（`Std.Process`） | Platform と SystemArgs、SystemStdin、SystemStdout、SystemStderr、SystemEnv、SystemFileSystem | Async、ProcessHost |
+| `Process`（`Std.Process`） | Platform と SystemArgs、SystemStdin、SystemStdout、SystemStderr、SystemEnv、SystemFileSystem、SystemTcp、SystemCommand | Async、ProcessHost |
 
-Process の中のハンドラは、ホストが OS のプロセスであること（ProcessHost）を求めます。`main` とテスト関数には ProcessHost が与えられるので、どちらも書けます。引数、標準入出力、環境変数、ファイルを使わないプログラムは `with Platform { ... }` と書きます。
+Process の中のハンドラは、ホストが OS のプロセスであること（ProcessHost）を求めます。`main` とテスト関数には ProcessHost が与えられるので、どちらも書けます。引数、標準入出力、環境変数、ファイルを使わないプログラムは `with Platform() { ... }` と書きます。
 
 ```emela check
 import Std.Platform.{Platform}
@@ -406,7 +443,7 @@ import Std.Console.{Console}
 
 fn main() {
   console <- Console
-  with Platform {
+  with Platform() {
     console.print_line("hi")
   }
 }
@@ -421,7 +458,7 @@ import Std.Process.{Process, Args, Stdout}
 fn main() {
   args <- Args
   console <- Console
-  with Process {
+  with Process() {
     names = args.list()
     out <- Stdout
     out.print("hello")
@@ -438,11 +475,11 @@ hello, alice, bob
 2 names
 ```
 
-一部を差し替えるときは `with Platform, MyClock { ... }` と後ろに並べます。Http を使わないプログラムなら、Http の注釈のないターゲットでも `with Platform` のままビルドできます（[外部関数](/guide/external/)）。個々のハンドラは[標準ライブラリ](/std/platform/)を見てください。
+一部を差し替えるときは `with Platform(), MyClock { ... }` と後ろに並べます。Http を使わないプログラムなら、Http の注釈のないターゲットでも `with Platform()` のままビルドできます（[外部関数](/guide/external/)）。個々のハンドラは[標準ライブラリ](/std/platform/)を見てください。
 
 ## State
 
-可変な状態は同梱のエフェクト `State[S]`（`Std.State`）で表します。状態の置き場所は `State.run` の枠で、値そのものは不変のままです。
+可変な状態は同梱のエフェクト `State[S]`（`Std.State`）で表します。with の項目 `State(初期値)` が状態を作り、値そのものは不変のままです。
 
 ```emela
 pub effect State[S] {
@@ -450,11 +487,6 @@ pub effect State[S] {
   fn set(value: S) -> ()
   fn update(f: fn(S) -> S) -> ()
 }
-
-pub fn run[S, A, E, R](
-  initial: S,
-  body: fn() -> A fails E uses { State[S], R },
-) -> (A, S) fails E uses { R }
 ```
 
 ```emela check
@@ -462,24 +494,30 @@ import Std.State.{State}
 
 fn count_words(words: List[String]) {
   st <- State[Int]
-  List.map(words, |w| st.update(|n| n + 1))
+  List.each(words, |_| st.update(|n| n + 1))
   st.get()
 }
 
 fn main() {
-  (result, final) = State.run(10, || count_words(["a", "b", "c"]))
-  dbg(result) # 13
-  _ = dbg(final) # 13
+  with State(10) {
+    _ = dbg(count_words(["a", "b", "c"])) # 13
+  }
 }
 ```
 
-`State.run(initial, body)` は、初期値 initial の状態を供給して body を実行し、body の値と最後の状態の組を返します。body の R から `State[S]` が消えるので、外からは純粋に見えます。`count_words` を呼んでも、`main` の R には何も残りません。
+`State(10)` は `State[Int]` を名前で供給するので、別名 `st <- State[Int]` で使う関数にそのまま届きます。`State[Int]` は with を抜けると R から消え、外からは純粋に見えます。状態は with の終わりでなくなるので、最後の値が要るときは本体の中で `get` して返します。
 
-状態の型 S は body の R の `State[...]` から決まるので、`State.run([], ...)` の `[]` の要素の型も推論されます。`update` の一息での実行や、中断をまたぐときの扱いは [State と Task](/std/state-task/) にあります。
+仕様では、`State` を名前で使う形を後のマイナーバージョンで取り除くことが決まっています。`with st = State(10)` と名前を付け、`st` を引数で渡す形は、その後も使えます（[エフェクトとハンドラ](/guide/effects/)）。
 
-### body が失敗したとき
+状態の型 S は、初期値と、本体の R の `State[...]` から決まります。`State([])` の `[]` の要素の型も推論されますが、決まらないとき（同じ with に別の `State` を並べたときなど）はエラー（E4107）になるので、`State[List[String]]([])` と書きます。`update` の一息での実行や、中断をまたぐときの扱いは [State と Task](/std/state-task/) にあります。
 
-body が失敗すると、状態を捨ててエラーだけが伝わります。失敗の時点の状態も欲しいときは、body の中で escape して値に変えます。
+:::caution[`State.run` は非推奨]
+0.29 までの `State.run(initial, body)` は 0.30 で非推奨になりました（0.30.0 のコンパイラはまだ警告を出しません）。次のマイナーバージョンでなくなります。`(result, final) = State.run(10, || work())` は、`with State(10)` の本体で `work()` を呼び、終わりに別名の `get` で状態を読む形に直します。
+:::
+
+### 本体が失敗したとき
+
+本体が失敗すると、状態を捨ててエラーだけが伝わります。失敗の時点の状態も欲しいときは、本体の中で escape して値に変えます。
 
 ```emela check
 import Std.State.{State}
@@ -488,63 +526,50 @@ error TooMany(n: Int)
 
 fn push(x: Int) {
   st <- State[List[Int]]
-  st.set(List.append(st.get(), [x]))
+  st.update(|xs| List.append(xs, [x]))
   if List.length(st.get()) > 2 { fail TooMany(n: x) }
 }
 
 fn main() {
   # 外で受けると、状態は残らない
-  r1 = State.run([], || {
-    push(1)
-    push(2)
-    push(3)
-  }) escape {
-    TooMany(n:) -> ((), [n])
+  r1 = with State([]) {
+    List.each([1, 2, 3], push)
+    []
+  } escape {
+    TooMany(n:) -> [n]
   }
-  dbg(r1) # ((), [3])
+  dbg(r1) # [3]
 
-  # body の中で受けると、そこまでの状態が残る
-  r2 = State.run([], || {
-    push(1)
-    push(2)
-    push(3) escape { TooMany(_) -> () }
-  })
-  _ = dbg(r2) # ((), [1, 2, 3])
+  # 本体の中で受けると、そこまでの状態が残る
+  st <- State[List[Int]]
+  with State([]) {
+    List.each([1, 2, 3], push) escape { TooMany(_) -> () }
+    _ = dbg(st.get()) # [1, 2, 3]
+  }
 }
 ```
 
 ### 同じ型の状態を2つ持つ
 
-`State[Int]` を2つ並べると区別できません。別の型で包みます。
+名前のない `State(0)` を2つ並べると、後ろだけが使われます。名前を付けると、それぞれの能力の値で使い分けられます。
 
 ```emela check
 import Std.State.{State}
 
-type Hits(n: Int)
-type Misses(n: Int)
-
-fn look(key: String) {
-  hits <- State[Hits]
-  misses <- State[Misses]
-  if key == "a" {
-    hits.update(|h| Hits(n: h.n + 1))
-  } else {
-    misses.update(|m| Misses(n: m.n + 1))
-  }
+fn look(key: String, hits: use State[Int], misses: use State[Int]) {
+  counter = if key == "a" { hits } else { misses }
+  counter.update(|n| n + 1)
 }
 
 fn main() {
-  ((_, misses), hits) = State.run(Hits(n: 0), || {
-    State.run(Misses(n: 0), || {
-      List.map(["a", "b", "a"], look)
-    })
-  })
-  dbg(hits) # Hits(n: 2)
-  _ = dbg(misses) # Misses(n: 1)
+  with hits = State(0), misses = State(0) {
+    List.each(["a", "b", "a"], |key| look(key, hits, misses))
+    _ = dbg((hits.get(), misses.get())) # (2, 1)
+  }
 }
 ```
 
-[ラベル](/guide/labels/)（`effect Hits of State[Int]`）でも区別できます。
+引数で渡さずに名前で使い分けたいときは、別の型で包む（`State[Hits]` と `State[Misses]`）か、[ラベル](/guide/labels/)（`effect Hits of State[Int]`）を使います。
 
 ### State に依存するハンドラ
 
@@ -560,7 +585,7 @@ effect Logger {
 handler RecordingLogger: Logger {
   fn info(msg) {
     st <- State[List[String]]
-    st.set(List.append(st.get(), [msg]))
+    st.update(|lines| List.append(lines, [msg]))
   }
 }
 
@@ -570,17 +595,16 @@ fn greet(name: String) {
 }
 
 fn main() {
-  (_, lines) = State.run([], || {
-    with RecordingLogger {
-      greet("alice")
-      greet("bob")
-    }
-  })
-  _ = dbg(lines) # ["hello alice", "hello bob"]
+  lines <- State[List[String]]
+  with State([]), RecordingLogger {
+    greet("alice")
+    greet("bob")
+    _ = dbg(lines.get()) # ["hello alice", "hello bob"]
+  }
 }
 ```
 
-`State.run` が外側、`with RecordingLogger` が内側です。RecordingLogger の依存 `State[List[String]]` を、外の `State.run` が満たします。テストでの使い方は[テスト](/guide/testing/)で扱います。
+RecordingLogger の依存 `State[List[String]]` は、同じ with の `State([])` が満たします。名前を付けた項目は依存を満たさないので、ここでは名前を付けず、別名で読みます。テストでの使い方は[テスト](/guide/testing/)で扱います。
 
 ## 能力を with の外へ持ち出さない
 
@@ -594,7 +618,7 @@ effect Logger {
 }
 
 handler FileLogger(name: String): Logger {
-  init { FileLogger(name: "app.log") }
+  init { Self(name: "app.log") }
   release { () }
   fn info(msg) {
     console <- Console
@@ -603,7 +627,7 @@ handler FileLogger(name: String): Logger {
 }
 
 fn make_greeter() {
-  with log = FileLogger {
+  with log = FileLogger() {
     || log.info("hi") # log を抱えたまま with の外に出る
   }
 }
@@ -621,25 +645,16 @@ error[E4405]: capability `log` leaves the `with` that made it
 ```
 
 - 能力の値の操作を呼ぶと、R にはその能力そのもの（`log`）が載ります。`|| log.info("hi")` の型は `fn() -> () uses { log }` です。
-- with の本体の値の型、本体から出るエラーの型、with の R のどれかにその with が作った能力が残ると、E4405 のエラーです。どの経路で外へ出ようとしても、能力は型と R に残るので、コンパイラが止めます。
+- with の本体の値の型か with の Rにその with が作った能力が残ると、E4405 のエラーです。どの経路で外へ出ようとしても、能力は型と R に残るので、コンパイラが止めます。
 - 能力の値そのものを返したり、データに入れて返したりしても同じです。with の中で引数に渡す、データに入れる、クロージャで捕まえるのはかまいません（[エフェクトとハンドラ](/guide/effects/)）。with の中で使い終わるクロージャ（`List.map(names, |n| log.info(n))`）も問題ありません。
 
-別名はどのハンドラにも固定されないので、別名を使うクロージャは with の外へ出せます。そのクロージャのエフェクトは型の R に残り、呼んだ場所のハンドラが供給します。
+別名はどのハンドラにも固定されません。別名を使うクロージャを関数から返すと、そのエフェクトは型の R に残り、呼んだ場所のハンドラが供給します。
 
 ```emela check
 import Std.Console.{Console, SystemConsole}
 
 effect Logger {
   fn info(msg: String) -> ()
-}
-
-handler FileLogger(name: String): Logger {
-  init { FileLogger(name: "app.log") }
-  release { () }
-  fn info(msg) {
-    console <- Console
-    console.print_line("#{self.name}: #{msg}")
-  }
 }
 
 handler PlainLogger: Logger {
@@ -651,14 +666,12 @@ handler PlainLogger: Logger {
 
 fn make_greeter() {
   log <- Logger
-  with FileLogger {
-    || log.info("hi") # 型は fn() -> () uses { Logger }
-  }
+  || log.info("hi") # 型は fn() -> () uses { Logger }
 }
 
 fn main() {
+  greet = make_greeter()
   with SystemConsole, PlainLogger {
-    greet = make_greeter()
     greet()
   }
 }
@@ -669,4 +682,4 @@ $ emela run main.emel
 hi
 ```
 
-`greet()` は main の PlainLogger を使います。FileLogger は with を抜けたときに release 済みで、使われません。Task.Group の能力、Task、Deferred、Semaphore、Queue の持ち出しも同じ規則で防ぎます（[並行処理](/guide/concurrency/)）。
+Tasks の能力、Task、Semaphore、Queue、`Yield` の能力の持ち出しも同じ規則で防ぎます（[並行処理](/guide/concurrency/)）。error のフィールドには能力を持たせられない（E4411）ので、エラーに乗って出ていくこともありません。

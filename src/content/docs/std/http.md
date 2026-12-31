@@ -36,16 +36,15 @@ fn the_query_is_encoded() {
 @test
 fn a_404_is_not_a_failure_until_require_ok() {
   server = TestServer(respond: |_, _| Some(Response.new(404, "")), sent: [])
-  (text, after) = State.run(server, || {
-    with TestHttp {
-      first_result("x") escape {
-        UnexpectedStatus(status:, body: _) -> "status #{status}"
-        ConnectionFailed(url: _, message:) -> "unreachable: #{message}"
-      }
+  after <- State[TestServer]
+  with State(server), TestHttp {
+    text = first_result("x") escape {
+      UnexpectedStatus(status:, body: _) -> "status #{status}"
+      ConnectionFailed(url: _, message:) -> "unreachable: #{message}"
     }
-  })
-  assert text == "status 404"
-  assert List.length(after.sent) == 1
+    assert text == "status 404"
+    assert List.length(after.get().sent) == 1
+  }
 }
 ```
 
@@ -89,7 +88,7 @@ import Std.Http.{Http, InvalidUrl, ConnectionFailed, ResponseNotText}
 import Std.Task
 
 ## 2秒で間に合わなければ None。
-fn fetch_with_deadline(url: String) -> Option[String] uses { Http, Clock, Async } {
+fn fetch_with_deadline(url: String) -> Option[String] uses { Http, Clock } {
   Task.timeout(2000, || Http.get(url).body) escape {
     InvalidUrl(..)       -> None
     ConnectionFailed(..) -> None
@@ -144,7 +143,7 @@ Hello, ada!
 - 要求ごとの呼び出しは状態を共有しません。関数の中の `with` は要求ごとに初期化と後片付けをします。
 - 関数がエラーか defect で終わると、原因を標準エラーに1行書き、500 を返します。原因は応答に入りません。
 - `Method` にないメソッドには 405、UTF-8 でない本文や `%` の形の誤った URL には 400 を、関数を呼ばずに返します。
-- HTTP サービスはプロセスで動くので、関数の中で `with Process { ... }` を書けます。
+- HTTP サービスはプロセスで動くので、関数の中で `with Process() { ... }` を書けます。
 - JS と WASM のターゲットで動きます。ネイティブのターゲットではまだ使えません。
 
 関数は `Request` を受けて `Response` を返すふつうの関数なので、上の `says_hello` のようにテストから直接呼べます。
@@ -165,13 +164,13 @@ import Std.Task.{Spawn}
 
 fn audit(request: Request) -> () {
   console <- Console
-  with Platform {
+  with Platform() {
     console.print_error_line("served #{Request.path(request)}")
   }
 }
 
 @entry(Http.serve)
-pub fn app(request: Request) -> Response uses { Spawn[{}, { Async }] } {
+pub fn app(request: Request) -> Response uses { Spawn[{}, { Async, ProcessHost }] } {
   spawn <- Spawn
   spawn.start(|| audit(request))
   Response.new(200, "ok")
@@ -181,5 +180,5 @@ pub fn app(request: Request) -> Response uses { Spawn[{}, { Async }] } {
 - 関数が返ると、応答はすぐにホストへ渡ります。要求の処理は、background の release が仕事を待ち終えたところで終わります。
 - 始めた仕事が、関数が返った後にさらに仕事を始めてもかまいません。release はそれも待ちます。
 - 仕事が失敗すると、原因（`Cause.to_string`）を標準エラーに1行書きます。応答は変わりません。
-- 関数の R には、ホストのエフェクト（Async と ProcessHost）のほかに Spawn を残せます。`Spawn[{}, { Async }]` は、失敗しない（E が空の）仕事を、Async だけを使って始められることを表します。仕事の中で使うハンドラは、仕事の中の with で供給します。
+- 関数の R には、ホストが与えるもの（Async、Io、ProcessHost）のほかに Spawn を残せます。`Spawn[{}, { Async, ProcessHost }]` は、失敗しない（E が空の）仕事を始められ、その仕事が Async と ProcessHost を使ってよいことを表します。ProcessHost は 0.30 で使えるようになったので、仕事の中でも `with Process() { ... }` を書けます。仕事の中で使うハンドラは、仕事の中の with で供給します。
 - Cloudflare Workers のように要求ごとの寿命を延ばす手段（`waitUntil`）があるホストでは、要求の処理の終わりをそこへ渡します。

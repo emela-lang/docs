@@ -1,9 +1,9 @@
 ---
 title: emela コマンド
-description: new、check、build、run、test、fmt、doc、pome、lsp、doctor の引数と出力、実験的な機能のフラグ、環境変数、終了コード
+description: new、check、lint、build、run、test、fmt、doc、pome、lsp、compiler、doctor の引数と出力、実験的な機能のフラグ、環境変数、終了コード
 ---
 
-`emela` は、プロジェクトの作成、検査、ビルド、実行、テスト、整形、文書の生成、依存の管理、言語サーバー、環境の診断を1つにまとめたコマンドです。規範となる規則は仕様の [付録 B コマンド](https://github.com/emela-lang/emela/blob/main/spec/tooling/commands.md) と [テストランナー](https://github.com/emela-lang/emela/blob/main/spec/tooling/test-runner.md) にあります。このページの出力は emela 0.29.0 のものです。
+`emela` は、プロジェクトの作成、検査、ビルド、実行、テスト、整形、文書の生成、依存の管理、言語サーバー、環境の診断を1つにまとめたコマンドです。規範となる規則は仕様の [付録 B コマンド](https://github.com/emela-lang/emela/blob/main/spec/tooling/commands.md) と [テストランナー](https://github.com/emela-lang/emela/blob/main/spec/tooling/test-runner.md) にあります。このページの出力は emela 0.30.0 のものです。
 
 ```console no-check
 $ emela --help
@@ -12,17 +12,19 @@ Compile, run, test, and format Emela programs
 Usage: emela <COMMAND>
 
 Commands:
-  new     Create a new Pome in a new directory
-  check   Report diagnostics without compiling
-  build   Compile to the output of `--target` (`target/emela/js` for JS; an executable for native; `main.wasm` for WASM)
-  run     Compile and run: on Node.js, as a native executable (`--target native`), or with wasmtime (`--target wasm`)
-  test    Run the functions marked `@test`
-  fmt     Format the sources in place
-  doc     Generate API documentation under `target/emela/doc`
-  pome    Manage dependencies: Pome.toml and Pome.lock
-  lsp     Start the language server over standard input and output
-  doctor  Report whether the programs each build target uses can be found and are new enough
-  help    Print this message or the help of the given subcommand(s)
+  new       Create a new Pome in a new directory
+  check     Report diagnostics without compiling
+  lint      Report diagnostics and lints: remarks on how a correct program is written
+  build     Compile to the output of `--target` (`target/emela/js` for JS; an executable for native; `main.wasm` for WASM)
+  run       Compile and run: on Node.js, as a native executable (`--target native`), or with wasmtime (`--target wasm`)
+  test      Run the functions marked `@test`
+  fmt       Format the sources in place
+  doc       Generate API documentation under `target/emela/doc`
+  pome      Manage dependencies: Pome.toml and Pome.lock
+  lsp       Start the language server over standard input and output
+  compiler  Run the stages of the compiler for a build tool, and write the result as one JSON object
+  doctor    Report whether the programs each build target uses can be found and are new enough
+  help      Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help     Print help
@@ -33,6 +35,7 @@ Options:
 |---|---|
 | `emela new [--lib] <NAME>` | 新しい Pome を新しいディレクトリに作る |
 | `emela check [PATH]` | 診断だけを出す。コンパイルしない |
+| `emela lint [PATH]` | 診断に加えて、書き方についての警告（lint）を出す |
 | `emela build [PATH]` | コンパイルして出力先に書き出す |
 | `emela run [PATH] [-- ARGS...]` | コンパイルして実行する |
 | `emela test [PATH] [FILTER]` | `@test` の関数を実行する |
@@ -40,13 +43,14 @@ Options:
 | `emela doc [PATH]` | API の文書を生成する |
 | `emela pome <COMMAND>` | 依存を管理する（`Pome.toml` と `Pome.lock`） |
 | `emela lsp` | 言語サーバーとして動く |
+| `emela compiler <COMMAND>` | ビルドツールのためにコンパイラの段だけを動かし、結果を JSON で返す |
 | `emela doctor [PATH]` | 各ターゲットが使うプログラムがあり、版が足りているかを調べる |
 
-`--help` の文面は英語です。各サブコマンドの `--help` は、そのコマンドが受け取る実験的な機能のフラグも並べます（0.29.0 には実験的な機能がないので、フラグも並びません）。このページの `--help` は、`-h, --help` の行と引数の説明を省いて載せています。
+`--help` の文面は英語です。各サブコマンドの `--help` は、そのコマンドが受け取る実験的な機能のフラグも並べます。このページの `--help` は、そのフラグと、`-h, --help` の行と引数の説明を省いて載せています。
 
 ## 渡すパス
 
-`check`、`build`、`run`、`test`、`doc`、`doctor` の `PATH` には、プロジェクトのディレクトリかファイルを渡します。省けば `.` です。
+`check`、`lint`、`build`、`run`、`test`、`doc`、`compiler`、`doctor` の `PATH` には、プロジェクトのディレクトリかファイルを渡します。省けば `.` です。
 
 ディレクトリを渡すと、祖先をたどって最初に見つかった `Pome.toml` のプロジェクト全体が対象になります。渡せるのはプロジェクトのディレクトリか、`src/` か `test/` の中のディレクトリで、それより外（`scripts/` など）はエラー（E2006）です。`src/` の中のディレクトリを渡しても、型の検査はモジュールをまたぐのでプロジェクト全体を検査します。`Pome.toml` が見つからないディレクトリもエラー（E2301）です。
 
@@ -99,6 +103,65 @@ Arguments:
 - `check` はターゲットを取りません。ターゲットに関わる診断（そのターゲットの `@external` がない E5001 など）は `build`、`run`、`test` で出ます。`[build].target` の誤り（E2302）は `check` でも出ます。
 - `test/` と `[dev-dependencies]` も読みます。
 
+## emela lint
+
+```text
+Usage: emela lint [OPTIONS] [PATH]
+
+Options:
+      --fix  Apply the quick fixes that are safe to apply without asking, and report what remains
+```
+
+`check` と同じ検査をして、エラーがなければ lint も報告します。lint は、正しいプログラムの書き方についての警告です。`lint` と言語サーバーだけが出します。
+
+| コード | 報告するもの |
+|---|---|
+| W3003 | `pub fn` が戻り値の型、または空でない `uses` 節を省いている |
+| W3102 | 末尾呼び出しに見える自分自身への呼び出しが、`escape` の対象か `with` の本体の中にある（スタックを使わない保証がない） |
+
+- 対象はプロジェクトのファイル（`test/` を含む）です。依存と同梱のモジュールについては報告しません。
+- 終了コードは、警告か lint が1つでもあれば 1、なければ 0、引数の誤りは 2 です。警告だけなら 0 で終わる `check` と違います。
+
+```emela check
+pub fn double(n: Int) { n * 2 }
+
+fn main() {
+  dbg(double(2))
+  ()
+}
+```
+
+```console
+$ emela check main.emel
+$ emela lint main.emel
+warning[W3003]: public function `double` omits `-> Int`
+   ╭─[ main.emel:1:8 ]
+   │
+ 1 │ pub fn double(n: Int) { n * 2 }
+   │        ───┬──
+   │           ╰────
+───╯
+
+1 warning
+```
+
+### 直せるものを直す
+
+`--fix` は、確かめずに当ててよい quick fix を、なくなるまで当ててファイルを書き換えます。残った診断を報告します。W3003 の型の挿入のほか、0.29 までの書き方の書き換えに使えます。
+
+| コード | 書き換え |
+|---|---|
+| E4108 | with の項目に括弧を付ける（`Platform` → `Platform()`） |
+| E4014 | init の中のハンドラの名前を `Self` にする |
+| E4410 | 別名で書ける `use E` を `x <- E` にする |
+| E1406 | ガードの `if` を `where` にする |
+| E2115 | std の古い名前を新しい名前にする |
+| W5001、E5002 | 外部関数の `uses {}` を `pure fn` にする |
+
+- 書き換えたファイルは整形しません。続けて `emela fmt` を実行します。
+- 操作の実装の `resume` や、`use E` を値として使うところは自動では直りません。診断の助言を見て直します。
+- 初めはエラーがなかったのに書き換えるとエラーになるときは、何も書き込みません。
+
 ## emela build
 
 ```text
@@ -107,6 +170,7 @@ Usage: emela build [OPTIONS] [PATH]
 Options:
       --out-dir <OUT_DIR>  Output directory [default: <project>/target/emela/<target>]
       --target <TARGET>    The target [default: `[build].target` of Pome.toml, or js]
+      --profile            Make a profiling build of the program, for a sampling profiler (`--target native` only)
 ```
 
 - 出力先はプロジェクトなら `<プロジェクト>/target/emela/<ターゲット>`、単独のファイルならファイルのあるディレクトリの `target/emela/<ターゲット>` です。`--out-dir` で変えられます。前の出力は消さずに上書きします。
@@ -123,7 +187,7 @@ Options:
 | `native` | 実行ファイル `main` とヘッダ `emela.h`。ほかに出力した C などを置く |
 
 - 省けば `Pome.toml` の `[build].target`、それもなければ `js` です。`--target` が優先します。
-- 値は `js`、`native`、`wasm` のどれかです。0.29 で `c` を取り除いたので、`--target c` は引数の誤り（終了コード 2）、`Pome.toml` の `[build].target = "c"` は知らないターゲット（E2302）です。`native` に書き換えます。
+- 値は `js`、`native`、`wasm` のどれかです。
 - ターゲットごとに要るものと違いは [ターゲット](/reference/targets/) にあります。
 
 ```console no-check
@@ -131,6 +195,20 @@ $ emela build --target native
 $ ls target/emela/native
 emela.h  emela_runtime.c  emela_runtime.h  main  main.c
 ```
+
+### プロファイルを取る
+
+`build`、`run`、`test` に `--profile` を付けると、native の実行ファイルに関数の名前とデバッグ情報を残します。`run` と `test` は、続けて OS のサンプリングプロファイラ（macOS は `sample`、Linux は `perf`）の下でプログラムを動かし、時間を使った関数の一覧を標準エラーに出します。
+
+```sh
+emela run --target native --profile main.emel
+```
+
+- `--target native` だけで使えます。ほかのターゲットでは引数の誤りです。
+- プログラムの出力と終了コードは、付けないときと同じです。
+- 記録と、それを見るためのファイルは出力先に書きます。名前と形式は規定していません。
+- プロファイラを起動できなければ E9101、起動しても失敗したか OS が計測を許さなければ E9104 です。
+- `test --profile` は、テスト全体を1回の実行として計り、テストごとの経過時間も並べます。
 
 ## emela run
 
@@ -296,6 +374,33 @@ Usage: emela lsp
 
 引数を取らず、標準入出力で言語サーバーとして動きます。`exit` の通知を受けると 0 で終わります。機能とエディタの設定は [エディタと言語サーバー](/tools/editors/) にあります。
 
+## emela compiler
+
+```text
+Usage: emela compiler <COMMAND>
+
+Commands:
+  check  Report diagnostics without compiling
+  emit   Write the output of the compiler: JS modules, C sources or a WASM component
+```
+
+ビルドツールやバンドラのプラグインが使うコマンドです。C コンパイラ、JS のホスト、wasmtime を起動せず、結果を1つの JSON として標準出力に書きます。
+
+- `check` は `emela check` と同じ検査をします。`emit` は `emela build` と同じファイルを書いて止まります。`--tests` を付けると `emela test` が使うプログラムを書きます。
+- 答えには、診断（`diagnostics` と、`emela check` と同じ文面の `rendered`）、答えが依存するファイルとディレクトリ（`inputs`）、書いたファイル（`output`）が入ります。`inputs` が変わらなければ、答えも出力も変わりません。
+- `api` は答えの形の版です。キーを取り除くか意味を変えると上がります。
+- 終了コードは `ok` が true なら 0、そうでなければ 1 です。
+- キーの一覧は仕様の [付録 B](https://github.com/emela-lang/emela/blob/main/spec/tooling/commands.md) にあります。
+
+```console no-check
+$ emela compiler check main.emel | jq '{api, ok, diagnostics}'
+{
+  "api": 1,
+  "ok": true,
+  "diagnostics": []
+}
+```
+
 ## emela doctor
 
 ```text
@@ -314,7 +419,7 @@ Options:
 
 ```console no-check
 $ emela doctor --target wasm
-emela 0.29.0+22e4931
+emela 0.30.0+<commit>
 
 js
   ok       node 22.23.4 (/usr/local/bin/node)
@@ -333,9 +438,9 @@ pome
 
 ## 実験的な機能のフラグ
 
-`check`、`build`、`run`、`test` は、実験的な機能ごとに `--experimental-<名前>` を受け取ります。その1回の実行だけ、ビルドする Pome（単独のファイルなら読むファイル）で機能を有効にします。`Pome.toml` の `[experimental]` に足す形で働き、依存には効かず、`Pome.toml` で有効にした機能を無効にもできません。
+`check`、`lint`、`build`、`run`、`test`、`compiler` は、実験的な機能ごとに `--experimental-<名前>` を受け取ります。その1回の実行だけ、ビルドする Pome（単独のファイルなら読むファイル）で機能を有効にします。`Pome.toml` の `[experimental]` に足す形で働き、依存には効かず、`Pome.toml` で有効にした機能を無効にもできません。
 
-- 0.29.0 には実験的な機能がありません。0.28 の `capture-checking` は 0.29 で取り除きました（[実装の状況](/start/status/#実験的な機能)）。
+- 0.30.0 で使える機能は `option-error-operators`、`default-arguments`、`ensure`、`scoped-with`、`markup`、`dyn-handler` です（[実験的な機能](/guide/experimental/)）。
 - `--experimental-` で始まり、知らない機能、安定した機能、取り除いた機能を指すフラグはエラーにせず、警告（W2304）にします。
 - 言語サーバーはフラグを持たず、`Pome.toml` だけを見ます。
 
@@ -355,11 +460,11 @@ warning[W2304]: experimental feature `capture-checking` was removed
 | 変数 | 働き |
 |---|---|
 | `EMELA_JS_HOST` | `run` と `test` が使う JS のホスト。なければ `node`（Node.js と Bun） |
-| `EMELA_NODE` | 古い名前。読むと警告（W9101）を出す。`EMELA_JS_HOST` があればそちらを使う |
 | `EMELA_CC` | native が使う C コンパイラ。なければ PATH の `cc`。値全体で1つのプログラムを指す |
 | `EMELA_CC_ARGS` | C コンパイラに足すフラグ。空白で区切り、コマンドラインの最後に付ける |
 | `EMELA_WASMTIME` | WASM が使う wasmtime。なければ PATH の `wasmtime` |
 | `EMELA_POMEPROXY`、`EMELA_POMESUMDB`、`EMELA_POMEPRIVATE`、`EMELA_POME_CACHE` | 依存の取得の経路、sumdb、非公開の Pome、キャッシュの場所（[プロジェクトと Pome](/tools/pome/#proxy-と-sumdb)） |
+| `EMELA_LIB_DIR` | 同梱の core と std のソースを、コンパイラに入っているものの代わりに読むディレクトリ。core と std を開発するためのもので、振る舞いは予告なく変わる |
 | `NO_COLOR` | 空でない値を入れると、診断に色を付けない。色は、標準エラーが端末で `NO_COLOR` が空か未設定のときだけ付く |
 
 - `js` では、起動する前にホストの版を読み、Node.js 22 か Bun 1.4.3 より古ければ起動せずにエラー（E9101）にします。版を読めなければ起動します。
@@ -379,7 +484,7 @@ error[E9101]: `/nonexistent/node` not found
 
 ## 終了コード
 
-`check`、`build`、`run`、`test` の終了コードです。
+`check`、`build`、`run`、`test` の終了コードです。`lint` は警告だけでも 1 で終わります。
 
 | コード | 意味 |
 |---|---|
@@ -387,7 +492,6 @@ error[E9101]: `/nonexistent/node` not found
 | `ExitCode` の値 | `run` で、`main` が `ExitCode` を返した |
 | 1 | 診断にエラーがある。`run` では、`main` まで届いたエラー。`test` では、失敗したテストがある |
 | 101 | `run` で、プログラムが defect で止まった |
-| 130 | `run` で、中断したまま再開されずにプログラムが終わった |
 | 141 | `run` で、閉じた標準出力に書いた |
 | 128 + シグナル番号 | シグナルで止まった（SIGTERM なら 143） |
 | 2 | コマンドの引数の誤り |
@@ -398,7 +502,7 @@ import Std.Process.{Args, Process, Stderr}
 fn main() {
   args <- Args
   stderr <- Stderr
-  with Process {
+  with Process() {
     args.get(0) match {
       None -> {
         stderr.print_line("usage: greet <name>")
@@ -422,4 +526,4 @@ $ emela run main.emel -- emela; echo $?
 0
 ```
 
-エラーと defect の違いは [エラー](/guide/errors/)、中断は [中断する操作](/guide/suspend/) にあります。
+エラーと defect の違いは [エラー](/guide/errors/) にあります。誰も答えない待ちも defect（101）です（[枯渇](/guide/concurrency/#枯渇)）。0.29 までの `interrupted`（130）はなくなりました。

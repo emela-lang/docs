@@ -1,9 +1,9 @@
 ---
 title: 並行処理
-description: タスク、組み合わせ関数、Task.Group と Task.Background、中断、Exit と Cause、Deferred、Semaphore、Queue、with の外へ持ち出せないもの
+description: タスク、組み合わせ関数、Tasks と Task.Background、中断、枯渇、Exit と Cause、Semaphore、Queue、with の外へ持ち出せないもの
 ---
 
-複数の待ちを重ねるにはタスクを使います。タスクは並行に進める仕事の単位で、必ず with の項目（`Task.Group` か `Task.Background`）の中で始め、その with を抜けるまでに終わります。`async` や `await` のような専用の構文はなく、すべて `Std.Task` の関数と with の項目で書きます。
+複数の待ちを重ねるにはタスクを使います。タスクは並行に進める仕事の単位で、必ず with の項目（`Tasks` か `Task.Background`）の中で始め、その with を抜けるまでに終わります。`async` や `await` のような専用の構文はなく、すべて `Std.Task` の関数と with の項目で書きます。
 
 ```emela check
 import Std.Console.{Console, SystemConsole}
@@ -41,15 +41,17 @@ done 5
 
 2つの `tick` が交互に進み、全体は約300ミリ秒で終わります。`tick` 自身はタスクのことを知りません。
 
-:::note[0.28 までの Std.Fiber]
-0.29 で `Std.Fiber` はなくなり、`Std.Task` に置き換わりました。`Fiber.scope` と `Fiber.fork` は `with tasks = Task.Group { ... }` と `tasks.start(...)` に、`Fiber.both` などの組み合わせ関数は `Task.both` などになります。`Fiber.await` と `Fiber.interrupt` に当たるものはありません（[中断](#中断)）。
+:::note[0.29 からの変更]
+0.30 で `Task.Group` は `Tasks` に、その能力の型 `TaskGroup` も `Tasks` に名前が変わりました。項目には括弧を付けて `with tasks = Tasks() { ... }` と書きます。`Std.Deferred` はなくなり、[Queue](#queue) で書きます。`q.poll()` は `q.try_take()` になりました。名前の変更は `emela lint --fix` が書き換えます（[emela コマンド](/tools/cli/#emela-lint)）。
 :::
 
 ## 切り替わる場所
 
 タスクは1つのスレッドの上の fiber で動き、並列には動かないので、速くなるのは待ちを重ねられるときだけです。待たない計算をタスクに分けても、合計の時間は変わりません。
 
-切り替えが起きるのは中断点だけです。`sleep` やファイル、通信のような Async を要求する suspend な操作を呼んだときと、ランタイムが公平性のために挟む譲渡がそれにあたります。中断しうる呼び出しを挟まない区間は一息に実行されるので、中断しうる呼び出しのどこででも他のタスクに切り替わりうるものとして書きます。
+タスクは、まだ無いものを待つところまで走り続けます。`sleep` やファイル、通信、空の Queue の `take` のように、結果がまだ出ていない suspend な操作を呼んだときに、ほかのタスクへ切り替わります。待たずに済んだ呼び出しでは切り替わりません。走れるタスクは、走れるようになった順に走ります。ランタイムが公平性のために割り込むことはないので、待たずに計算し続けるタスクがあると、ほかのタスクは進みません。
+
+どの呼び出しが実際に待つかは呼ぶ側からは分からないので、中断しうる呼び出しのどこででも他のタスクに切り替わりうるものとして書きます。中断しうる呼び出しを挟まない区間は一息に実行されます。
 
 ```emela check
 import Std.Console.{Console, SystemConsole}
@@ -79,16 +81,23 @@ fn racy() -> () uses { State[Int], Clock } {
 fn main() {
   console <- Console
   with SystemConsole, SystemClock {
-    (_, a) = State.run(0, || Task.map(List.range(0, 10), |i| safe()))
-    (_, b) = State.run(0, || Task.map(List.range(0, 10), |i| racy()))
-    console.print_line("safe: #{a}, racy: #{b}")
+    st <- State[Int]
+    with State(0) {
+      Task.map(List.range(0, 10), |_| safe())
+      console.print_line("safe: #{st.get()}")
+    }
+    with State(0) {
+      Task.map(List.range(0, 10), |_| racy())
+      console.print_line("racy: #{st.get()}")
+    }
   }
 }
 ```
 
 ```console
 $ emela run main.emel
-safe: 10, racy: 1
+safe: 10
+racy: 1
 ```
 
 `racy` では10個のタスクが全員 0 を読んでから書くので、結果は 1 です。読んで書く処理は `st.update(|n| n + 1)` にすれば一息になります（`update` の `f` は純粋です）。細かい規則は [意味論](/reference/semantics/) にあります。
@@ -101,9 +110,9 @@ safe: 10, racy: 1
 - `Task.map(xs, f)` は各要素に `f` を並行に適用し、元の順で返します。
 - `Task.all(fs)` は関数のリストを並行に実行し、元の順で返します。
 - `Task.race(fs)` は最初に終わったものを採り、残りを中断します。最初に終わったものがエラーなら、そのエラーで失敗します。
-- `Task.timeout(ms, f)` は `f` を `ms` ミリ秒まで待ちます。間に合えば `Some`、間に合わなければ `f` を中断して `None` です。時間は Clock で測ります。
+- `Task.timeout(ms, f)` は `f` を `ms` ミリ秒まで待ちます。間に合えば `Some`、間に合わなければ `f` を中断して `None` です。時間は Clock で測ります。`f` が待たずに計算している間は時間切れになりません。
 
-どれも、1つが失敗すれば残りを中断して、そのエラーで失敗します。後で実行するものは `|| ...` で包んで渡します。型は [State と Task](/std/state-task/) にあります。
+`both`、`map`、`all` は、1つが失敗すれば残りを中断して、そのエラーで失敗します。後で実行するものは `|| ...` で包んで渡します。型は [State と Task](/std/state-task/) にあります。
 
 ```emela check
 import Std.Console.{Console, SystemConsole}
@@ -182,20 +191,20 @@ $ echo $?
 
 同時に走る数に上限を付ける（「1000件を最大10並行で」）には [Semaphore](#semaphore) を使います。
 
-## Task.Group
+## Tasks
 
-途中で join したい、Deferred を使いたい、のような込み入った形には `Task.Group` を直接使います。5つの組み合わせ関数もこの上に Emela で書かれた普通の関数です。
+途中で join したい、Queue でやり取りしたい、のような込み入った形には `Tasks` を直接使います。5つの組み合わせ関数もこの上に Emela で書かれた普通の関数です。
 
 ```emela check
 import Std.Console.{Console, SystemConsole}
 import Std.Clock.{Clock, SystemClock}
-import Std.Task.{Task}
+import Std.Task.{Tasks}
 
 fn main() {
   console <- Console
   clock <- Clock
   with SystemConsole, SystemClock {
-    n = with tasks = Task.Group {
+    n = with tasks = Tasks() {
       tasks.start(|| console.print_line("child runs"))
       tasks.start(|| {
         clock.sleep(1000)
@@ -217,19 +226,19 @@ child runs
 group returned 1
 ```
 
-- `with tasks = Task.Group { 本体 }` はタスクのグループを作り、タスクを始める能力 `tasks` を本体に渡します。
+- `with tasks = Tasks() { 本体 }` はタスクのグループを作り、タスクを始める能力 `tasks` を本体に渡します。
 - `tasks.start(f)` は `f` をグループのタスクとして始め、`Task[A]` を返します。start は中断点ではないので、タスクは始めた側が次に中断したときに走り始めます。`parent first` が先に出るのはこのためです。
 - `task.join()`（`Task.join(task)` と同じ）はタスクの値を待ちます。待つのは join を呼んだタスクだけで、ほかのタスクはその間も進みます。
 - 本体が値を返した時点で残っているタスクは中断され、すべてのタスクの巻き戻りが終わってから with が値を返します。上の `never printed` が出ないのはこのためです。
 
 with より長生きするタスクはないので、常駐する処理は、それに頼る処理全体を囲む with で始めます。
 
-タスクを始める補助の関数は、グループの能力を引数で受けます。型は `use TaskGroup[E, R]` で、E と R はグループのタスクの fails と uses です。型引数にすると、呼ぶ側のグループに別のエラーやエフェクトがあっても渡せます。
+タスクを始める補助の関数は、グループの能力を引数で受けます。型は `use Tasks[E, R]` で、E と R はグループのタスクの fails と uses です。型引数にすると、呼ぶ側のグループに別のエラーやエフェクトがあっても渡せます。
 
 ```emela check
 import Std.Console.{Console, SystemConsole}
 import Std.Clock.{Clock, SystemClock}
-import Std.Task.{Task, TaskGroup}
+import Std.Task.{Task, Tasks}
 
 fn fetch(url: String) -> () uses { Clock, Console } {
   clock <- Clock
@@ -239,17 +248,14 @@ fn fetch(url: String) -> () uses { Clock, Console } {
 }
 
 # 呼んだ側のグループにタスクを足す
-fn crawl[E, R](
-  tasks: use TaskGroup[E, { Clock, Console, R }],
-  urls: List[String],
-) -> List[Task[()]] {
+fn crawl[E, R](tasks: use Tasks[E, { Clock, Console, R }], urls: List[String]) -> List[Task[()]] {
   List.map(urls, |url| tasks.start(|| fetch(url)))
 }
 
 fn main() {
   console <- Console
   with SystemConsole, SystemClock {
-    with tasks = Task.Group {
+    with tasks = Tasks() {
       started = crawl(tasks, ["/a", "/bb", "/c"])
       List.each(started, |task| task.join())
     }
@@ -268,6 +274,8 @@ all fetched
 
 `crawl` が返したタスクを本体で join しているので、with は3つとも終わるまで待ちます。join しなければ、本体が終わった時点で3つとも中断されます。
 
+タスクは自分のグループの能力を使えません（E4405）。兄弟を始めることも、同じグループの `Task` を join することもできないので、あるタスクの値が別のタスクに要るときは、本体が join して、次に始めるタスクへ渡します。タスクがさらにタスクを始めたいときは、タスクの中で自分の `Tasks()` を開くか、Queue で本体に頼みます。
+
 ### タスクが失敗したとき
 
 タスクがエラーか defect で終わると、兄弟のタスクは中断され、本体は次の中断点でその原因で失敗します。with はすべてのタスクの巻き戻りが終わってから、その原因で失敗します。
@@ -275,7 +283,7 @@ all fetched
 ```emela check
 import Std.Console.{Console, SystemConsole}
 import Std.Clock.{Clock, SystemClock}
-import Std.Task.{Task}
+import Std.Task.{Tasks}
 
 effect Job {
   fn name() -> String
@@ -285,7 +293,7 @@ handler Tracked(name: String): Job {
   init {
     console <- Console
     console.print_line("start job")
-    Tracked(name: "job")
+    Self(name: "job")
   }
   release {
     console <- Console
@@ -299,7 +307,7 @@ error Boom(id: Int)
 fn work(id: Int, ms: Int) -> Int fails Boom uses { Clock, Console } {
   clock <- Clock
   console <- Console
-  with Tracked {
+  with Tracked() {
     clock.sleep(ms)
     if id == 2 { fail Boom(id:) }
     console.print_line("work #{id} done")
@@ -310,7 +318,7 @@ fn work(id: Int, ms: Int) -> Int fails Boom uses { Clock, Console } {
 fn main() {
   console <- Console
   with SystemConsole, SystemClock {
-    r = with tasks = Task.Group {
+    r = with tasks = Tasks() {
       a = tasks.start(|| work(1, 300))
       b = tasks.start(|| work(2, 100))
       a.join() + b.join()
@@ -335,11 +343,11 @@ result -2
 
 ### タスクが使うハンドラ
 
-タスクの R は、グループの with の外で供給します。グループを囲む with と、同じ with でグループより前に書いた項目がそれにあたります。グループの本体の中に書いた with は、タスクには届きません。
+タスクの R は、グループの with の外で供給します。グループを囲む with と、同じ with のほかの項目がそれにあたります。名前を付けた項目の能力をタスクで使うときは、その項目をグループより前に書きます。グループの本体の中に書いた with は、タスクには届きません。
 
 ```emela check=error
 import Std.Clock.{SystemClock}
-import Std.Task.{Task}
+import Std.Task.{Tasks}
 
 effect Users {
   fn find(id: Int) -> String
@@ -352,7 +360,7 @@ handler PostgresUsers: Users {
 fn main() {
   users <- Users
   with SystemClock {
-    with tasks = Task.Group {
+    with tasks = Tasks() {
       with PostgresUsers {
         tasks.start(|| users.find(1))
       }
@@ -368,7 +376,7 @@ error[E4301]: effect `Users` is not provided in `main`
   = help: provide it with `with` outside the group
 ```
 
-直すには、with をグループの外に出します（`with PostgresUsers, tasks = Task.Group { ... }`）。タスクが使うエフェクトはグループの外で供給するので、タスクより先に終わる with のハンドラをタスクが使うことは、型の上で起きません。
+直すには、with をグループの外に出します（`with PostgresUsers, tasks = Tasks() { ... }`）。タスクが使うエフェクトはグループの外で供給するので、タスクより先に終わる with のハンドラをタスクが使うことは、型の上で起きません。
 
 ## Task.Background
 
@@ -416,10 +424,10 @@ background done
 ```
 
 - `bg.start(f)` は `f` をタスクとして始め、`()` を返します。`f` は `()` を返す関数です。値の要るタスクはグループで始めます。
-- release は、本体が値で終わっても失敗で終わっても、タスクを中断せずにすべて終わるまで待ちます。release が待っている間に始めたタスクも待ちます。
+- release は、本体が値で終わっても失敗で終わっても、タスクを中断せずにすべて終わるまで待ちます。
 - タスクが失敗しても、兄弟と本体は止まりません。そのタスクが巻き戻った後に、そのタスクの中で `on_failure` が原因を受け取ります。`on_failure` の R は、タスクの R と同じく with の外で供給します。
 - with が外から中断されたときだけ、タスクも中断されます。このとき `on_failure` は呼ばれません。
-- background は閉じないので、start はいつ呼んでも defect になりません。
+- background は閉じないので、start はいつ呼んでも defect になりません。グループと同じく、タスクが自分の background の start を呼ぶことはできません。
 
 [HTTP サービス](/std/http/#http-サービス) の関数は、要求ごとの Background が名前で供給する `Spawn` でタスクを始められます。
 
@@ -435,7 +443,7 @@ background done
 ```emela check
 import Std.Console.{Console, SystemConsole}
 import Std.Clock.{Clock, SystemClock}
-import Std.Task.{Task}
+import Std.Task.{Tasks}
 
 fn heartbeat() -> () uses { Clock, Console } {
   clock <- Clock
@@ -451,7 +459,7 @@ fn main() {
   clock <- Clock
   with SystemConsole, SystemClock {
     # heartbeat だけのグループ。本体が終わると heartbeat は中断される
-    with tasks = Task.Group {
+    with tasks = Tasks() {
       tasks.start(|| heartbeat())
       clock.sleep(350)
     }
@@ -470,7 +478,38 @@ stopped
 
 中断は、対象のタスクが次の中断点に達したときに効きます。そこから巻き戻り、途中の with の release が内側から順に実行されます。release の実行中は中断されず、中断は release が終わった後に効きます。
 
-走り続けるタスクに自分で止まってもらうときは、[Deferred](#deferred) で止める合図を渡します。
+走り続けるタスクに自分で止まってもらうときは、[Queue](#queue) を閉じて止める合図にします。
+
+## 枯渇
+
+タスクが互いに待ち合って誰も進めなくなると、枯渇（exhaustion）という defect になります。表示には、どのタスクが何を待っているかが並びます。
+
+```emela check
+import Std.Queue.{Queue, QueueClosed}
+import Std.Task.{Tasks}
+
+fn main() -> () fails QueueClosed {
+  with a = Queue[Int](capacity: 1), b = Queue[Int](capacity: 1), tasks = Tasks() {
+    t = tasks.start(|| b.offer(a.take()))
+    tasks.start(|| a.offer(b.take()))
+    t.join()
+  }
+}
+```
+
+```console
+$ emela run main.emel
+defect: deadlock
+note: the body waits in `join`
+note: a task waits in `take` of `a`
+note: a task waits in `take` of `b`
+```
+
+- with は、その中のコードがすべて、その with か内側の with が作ったものを待っているときに枯渇を見つけます。
+- ホストが、待っている外部関数の完了をもう知らせないと分かったときも枯渇です。JS のイベントループが空になったときがこれで、``defect: the host will not complete `f` `` と出ます。WASM のターゲットはホストからその知らせが来ないので、この場合は待ち続けます。
+- 上の例から `t.join()` を消すと、本体がすぐに終わってグループが2つのタスクを中断するので、枯渇にはならず、プログラムは 0 で終わります。
+
+0.29 までは、このプログラムは `interrupted` と出して終了コード 130 で終わっていました。
 
 ## エラーを値にする
 
@@ -531,59 +570,6 @@ tasks.start(|| {
 
 attempt は自分のタスクの中断を受け取りません。受け取れると、タスクが中断を握りつぶして走り続けられてしまうからです。細かい規則は [意味論](/reference/semantics/) にあります。
 
-## Deferred
-
-Deferred は一度だけ値を入れられる入れ物で、タスクの間で値を受け渡します。`with d = Deferred` で空の Deferred を作り、`d` がその能力です。
-
-```emela check
-import Std.Console.{Console, SystemConsole}
-import Std.Clock.{Clock, SystemClock}
-import Std.Deferred.{Deferred}
-import Std.Task.{Task}
-
-fn poll_loop(n: Int, stop: use Deferred[()]) -> Int uses { Clock } {
-  clock <- Clock
-  stop.poll() match {
-    Some(_) -> n
-    None -> {
-      clock.sleep(100)
-      poll_loop(n + 1, stop)
-    }
-  }
-}
-
-fn main() {
-  console <- Console
-  clock <- Clock
-  with SystemConsole, SystemClock {
-    with ready = Deferred, stop = Deferred, tasks = Task.Group {
-      worker = tasks.start(|| {
-        clock.sleep(50)
-        ready.complete("port 8080")
-        poll_loop(0, stop)
-      })
-      console.print_line("ready: #{ready.await()}")
-      clock.sleep(250)
-      stop.complete(())
-      console.print_line("rounds: #{worker.join()}")
-    }
-  }
-}
-```
-
-```console
-$ emela run main.emel
-ready: port 8080
-rounds: 3
-```
-
-- `d.complete(v)` は最初の1回だけ値を入れて True を返し、2回目からは何もせず False です。`d.await()` は値が入るまで待ち、`d.poll()` は待たずに `Some(値)` か `None` を返します。complete と poll は中断しません。
-- 1つの Deferred をいくつのタスクが待ってもかまいません。値が入ると全員が再開します。
-- 走り続けるタスクから途中の値を受け取る（上の `ready`）、止める合図を配る（上の `stop`）のに使い、`Task.race` もこれで書かれています。
-- 値の型は推論されます。書くときは `Deferred[Port]` です。補助の関数は `use Deferred[()]` の型で能力を受けます。
-
-外部関数のコールバックの中では待てないので、コールバックからファイルや通信を扱いたいときは、Deferred でタスクに合図を送り、タスクの側で扱います。
-
 ## Semaphore
 
 Semaphore は、あるコードを同時に実行するタスクの数を絞ります。決まった数の許可を持ち、タスクは許可を取っている間だけそのコードを実行します。`with s = Semaphore(permits: n)` で作ります。
@@ -642,10 +628,10 @@ Queue はタスクの間で値を順に受け渡します。決まった数ま�
 import Std.Console.{Console, SystemConsole}
 import Std.Clock.{SystemClock}
 import Std.Queue.{Queue, QueueClosed}
-import Std.Task.{Task}
+import Std.Task.{Tasks}
 
 # キューが閉じて空になるまで取り出す
-fn drain(jobs: use Queue[String], done: Int) -> Int uses { Console, Async } {
+fn drain(jobs: use Queue[String], done: Int) -> Int uses { Console } {
   console <- Console
   Some(jobs.take()) escape { QueueClosed -> None } match {
     Some(job) -> {
@@ -659,7 +645,7 @@ fn drain(jobs: use Queue[String], done: Int) -> Int uses { Console, Async } {
 fn main() {
   console <- Console
   with SystemConsole, SystemClock {
-    n = with jobs = Queue(capacity: 2), tasks = Task.Group {
+    n = with jobs = Queue(capacity: 2), tasks = Tasks() {
       worker = tasks.start(|| drain(jobs, 0))
       List.each(["a", "b", "c"], |j| jobs.offer(j))
       jobs.close()
@@ -680,23 +666,68 @@ job c
 handled 3
 ```
 
-- `q.offer(v)` は末尾に足し、いっぱいの間は待ちます。`q.take()` は先頭を取り出し、空の間は待ちます。待たない版の `q.try_offer(v)`（足せたら True）と `q.poll()`（`Some` か `None`）、数を返す `q.size()` もあります。
+- `q.offer(v)` は末尾に足し、いっぱいの間は待ちます。`q.take()` は先頭を取り出し、空の間は待ちます。待たない版の `q.try_offer(v)`（足せたら True）と `q.try_take()`（`Some` か `None`）、数を返す `q.size()`、閉じたかを返す `q.is_closed()` もあります。
 - `q.close()` で閉じると、残っている値は `take` で順に取り出せ、空になった後の `take` と、閉じた後の `offer` は `QueueClosed` で失敗します。
 - 待っているタスクは待ち始めた順に進みます。値は `offer` を始めた順に出てきます。
 - 値の型は推論されます。書くときは `Queue[Job](capacity: 100)` です。
 
+### 途中の値と、止める合図
+
+走り続けるタスクから途中の値を1つ受け取る（下の `ready`）のにも、止める合図を配る（下の `stop`）のにも、Queue を使います。合図は値を入れずに `close` するだけで足り、待っている全員に届きます。
+
+```emela check
+import Std.Clock.{Clock, SystemClock}
+import Std.Console.{Console, SystemConsole}
+import Std.Queue.{Queue, QueueClosed}
+import Std.Task.{Tasks}
+
+fn poll_loop(n: Int, stop: use Queue[()]) -> Int uses { Clock } {
+  clock <- Clock
+  if stop.is_closed() {
+    n
+  } else {
+    clock.sleep(100)
+    poll_loop(n + 1, stop)
+  }
+}
+
+fn main() -> () fails QueueClosed {
+  console <- Console
+  clock <- Clock
+  with SystemConsole, SystemClock {
+    with ready = Queue(capacity: 1), stop = Queue(capacity: 1), tasks = Tasks() {
+      worker = tasks.start(|| {
+        clock.sleep(50)
+        ready.offer("port 8080")
+        poll_loop(0, stop)
+      })
+      console.print_line("ready: #{ready.take()}")
+      clock.sleep(250)
+      stop.close()
+      console.print_line("rounds: #{worker.join()}")
+    }
+  }
+}
+```
+
+```console
+$ emela run main.emel
+ready: port 8080
+rounds: 3
+```
+
 ## with の外へ持ち出せないもの
 
-グループと background の能力、`Task[A]`、Deferred、Semaphore、Queue の能力は、それを作った with の外へ持ち出せません。`Task[A]` はグループの能力に縛られた型なので、タスクを返す with も、タスクを join する関数を返す with もエラーです。
+グループと background の能力、`Task[A]`、Semaphore、Queue の能力は、それを作った with の外へ持ち出せません。`Task[A]` はグループの能力に縛られた型なので、タスクを返す with も、タスクを join する関数を返す with もエラーです。
 
 ```emela check=error
 import Std.Clock.{Clock, SystemClock}
-import Std.Task.{Task}
+import Std.Task.{Tasks}
 
 fn main() {
   clock <- Clock
   with SystemClock {
-    t = with tasks = Task.Group {
+    t = with tasks = Tasks() {
       tasks.start(|| clock.sleep(10))
     }
     ()

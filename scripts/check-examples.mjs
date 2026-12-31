@@ -6,6 +6,8 @@
 // `emela check`; the script fails if any block has a diagnostic error.
 // Blocks marked `check=error` must instead be rejected by the compiler (for
 // examples of code that does not compile).
+// `experimental=NAME` in the meta (```emela check experimental=ensure) passes
+// `--experimental-NAME` to `emela check`; the console commands write it themselves.
 //
 // When a `check` block is followed directly (only blank lines between) by a
 // ```console block, every `$ command` line in it is run with `sh` in the
@@ -96,6 +98,7 @@ for (const file of files) {
     const mode = block.meta.match(/\bcheck(?:=(\w+))?\b/);
     if (!mode) continue;
     const expectError = mode[1] === 'error';
+    const flags = [...block.meta.matchAll(/\bexperimental=([\w-]+)/g)].map((m) => `--experimental-${m[1]}`);
     const dir = join(work, String(checked++));
     mkdirSync(dir);
     const entry = join(dir, 'main.emel');
@@ -105,7 +108,7 @@ for (const file of files) {
     let output = '';
     let ok = true;
     try {
-      execFileSync(EMELA, ['check', entry], { stdio: 'pipe', env: ENV });
+      execFileSync(EMELA, ['check', ...flags, entry], { stdio: 'pipe', env: ENV });
     } catch (e) {
       ok = false;
       output = `${e.stdout ?? ''}${e.stderr ?? ''}`;

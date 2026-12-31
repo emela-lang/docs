@@ -17,7 +17,7 @@ fn greeting(name: Option[String]) -> String {
 fn main() {
   console <- Console
   env <- Env
-  with Process {
+  with Process() {
     console.print_line(greeting(env.get("USER")))
   }
 }
@@ -37,7 +37,7 @@ Hello, emela!
 | 区分 | 名前 | 使い方 | 中身 |
 |---|---|---|---|
 | Prelude | 修飾なし | import なしで見える | 基本の型、`Some` などの構成子、Trait の `Eq` `Ord` `Show`、`panic` `todo` `dbg` `inspect`、`ParseError` |
-| core | `List`、`String` など短い名前 | import なしで、`List.map` と修飾して呼ぶ | コンパイラが構文として知っている型のモジュール（`Bool`、`Int`、`Int64`、`Float`、`String`、`List`、`Option`） |
+| core | `List`、`String` など短い名前 | import なしで、`List.map` と修飾して呼ぶ | コンパイラが構文として知っている型のモジュール（`Bool`、`Int`、`Int64`、`UInt8`、`UInt`、`UInt64`、`Float`、`String`、`List`、`Option`、`Result`） |
 | std | `Std.Console` など `Std` の下 | import して使う | それ以外のすべて |
 
 Prelude と core は純粋で、それだけで書いた関数は純粋です。std のモジュールは性質で4つの層に分かれます。
@@ -45,22 +45,22 @@ Prelude と core は純粋で、それだけで書いた関数は純粋です。
 | 層 | 性質 | モジュール |
 |---|---|---|
 | 値 | 純粋で、ホストに依らない | `Std.Map`、`Std.Set`、`Std.Array`、`Std.Bytes`、`Std.Instant`、`Std.Duration`、`Std.Path`、`Std.Dynamic`、`Std.Json`、`Std.Shape` |
-| エフェクト | 並行性と状態 | `Std.State`、`Std.Task`、`Std.Exit`、`Std.Cause`、`Std.Deferred`、`Std.Semaphore`、`Std.Queue` |
-| platform | ホストとの境界。エフェクトと本物のハンドラ | `Std.Console`、`Std.Process`、`Std.Clock`、`Std.Random`、`Std.Env`、`Std.FileSystem`、`Std.Http`、`Std.Tcp`、`Std.Platform` |
+| エフェクト | 並行性、状態、ジェネレータ | `Std.State`、`Std.Task`、`Std.Exit`、`Std.Cause`、`Std.Semaphore`、`Std.Queue`、`Std.Generator`、`Std.Seq` |
+| platform | ホストとの境界。エフェクトと本物のハンドラ | `Std.Console`、`Std.Process`、`Std.Clock`、`Std.Random`、`Std.Env`、`Std.FileSystem`、`Std.Command`、`Std.Http`、`Std.Tcp`、`Std.Platform` |
 | テスト | 差し替え用のハンドラ | `TestClock`、`TestConsole` など。それぞれのエフェクトと同じモジュールにある |
 
 ## どのページに何があるか
 
 | ページ | 扱うモジュール |
 |---|---|
-| [Prelude と core](/std/core/) | Prelude、`Bool`、`Int`、`Int64`、`Float`、`String`、`List`、`Option` |
+| [Prelude と core](/std/core/) | Prelude、`Bool`、`Int`、`Int64`、`UInt8`、`UInt`、`UInt64`、`Float`、`String`、`List`、`Option`、`Result` |
 | [コレクション](/std/collections/) | `List`、`Std.Array`、`Std.Map`、`Std.Set`、`Std.Bytes` |
-| [Process と Platform](/std/platform/) | `Std.Platform`、`Std.Process`、`Std.Console`、`Std.Clock`、`Std.Instant`、`Std.Duration`、`Std.Random`、`Std.Env` |
+| [Process と Platform](/std/platform/) | `Std.Platform`、`Std.Process`、`Std.Console`、`Std.Clock`、`Std.Instant`、`Std.Duration`、`Std.Random`、`Std.Env`、`Std.Command` |
 | [FileSystem と Path](/std/file-system/) | `Std.FileSystem`、`Std.Path` |
 | [Http](/std/http/) | `Std.Http`、`Std.Http.Request`、`Std.Http.Response` |
-| API リファレンスの [Std.Tcp](/std/api/std-tcp/) | `Std.Tcp`（0.29 から。TCP の接続と、TLS への昇格。0.29.0 で動くのは JS のターゲットだけ） |
+| API リファレンスの [Std.Tcp](/std/api/std-tcp/) | `Std.Tcp`TCP の接続と、TLS への昇格。動くのは JS のターゲットだけ |
 | [JSON と Dynamic](/std/json/) | `Std.Json`、`Std.Dynamic`、`Std.Shape` |
-| [State と Task](/std/state-task/) | `Std.State`、`Std.Task`、`Std.Exit`、`Std.Cause`、`Std.Deferred`、`Std.Semaphore`、`Std.Queue` |
+| [State と Task](/std/state-task/) | `Std.State`、`Std.Task`、`Std.Exit`、`Std.Cause`、`Std.Semaphore`、`Std.Queue`、`Std.Generator`、`Std.Seq` |
 
 ## なぜ Std の下に置くのか
 
@@ -76,9 +76,9 @@ platform のエフェクトには、ホストを使う本物のハンドラと�
 import Std.Clock.{Clock, SystemClock, TestClock}
 ```
 
-ハンドラの名前にターゲットの名前は入りません。1つのハンドラがターゲットごとの実装を持ち、ビルドするターゲットで使う実装が決まります。実装のないターゲットで操作を呼ぶとコンパイルのエラーになります（ネイティブの `SystemHttp` など）。呼ばない操作は検査しないので、`with Platform` はどのターゲットでも書けます。
+ハンドラの名前にターゲットの名前は入りません。1つのハンドラがターゲットごとの実装を持ち、ビルドするターゲットで使う実装が決まります。実装のないターゲットで操作を呼ぶとコンパイルのエラーになります（ネイティブの `SystemHttp` など）。呼ばない操作は検査しないので、`with Platform()` はどのターゲットでも書けます。
 
-本物のハンドラは layer にまとめてあり、`main` ではふつう `with Platform { ... }` か `with Process { ... }` と書きます。2つの違いは [Process と Platform](/std/platform/) にあります。テスト用のハンドラを束ねた layer はありません。テスト用のハンドラはそれぞれ別の型の State に状態を置くので、束ねても `State.run` を重ねる手間は減らないためです。
+本物のハンドラは layer にまとめてあり、`main` ではふつう `with Platform() { ... }` か `with Process() { ... }` と書きます。2つの違いは [Process と Platform](/std/platform/) にあります。テスト用のハンドラを束ねた layer はありません。テスト用のハンドラはそれぞれ別の型の State に状態を置くので、束ねても `State(...)` を並べる手間は減らないためです。
 
 ## API の約束
 

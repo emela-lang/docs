@@ -60,7 +60,7 @@ impl User: Show {
 }
 ```
 
-引数と戻り値の型は Trait の宣言から決まるので、impl では書きません。1つの型と1つの Trait の組に、実装はプログラム全体で1つだけです。型引数のある型の impl は、型引数への制約を頭に書きます（`impl Pair[A: Eq, B: Eq]: Eq`）。
+引数と戻り値の型は Trait の宣言から決まるので、impl では書きません。引数にはパターンも書けます。1つの型と1つの Trait の組に、実装はプログラム全体で1つだけです。型引数のある型の impl は、型引数への制約を頭に書きます（`impl Pair[A: Eq, B: Eq]: Eq`）。
 
 impl を書けるのは、その型を定義したモジュールか、その Trait を定義したモジュールだけです。どちらの持ち主でもないときは、自分の型で包みます。
 
@@ -71,6 +71,42 @@ impl MyDate: Encode { ... }
 ```
 
 フィールドが1つの型は、実行時のコストを持ちません。
+
+### ほかの関数に任せる
+
+impl の fn は、本体の代わりに `by 式` と書いて、別の関数にそのまま任せられます。引数は Trait の宣言から決まるので書きません。
+
+```emela check
+type Version(major: Int, minor: Int)
+
+trait Describe {
+  fn describe(self) -> String
+  fn rank(self) -> Int
+}
+
+fn show_version(v: Version) -> String { "v#{v.major}.#{v.minor}" }
+
+type Release(version: Version, notes: String)
+
+impl Version: Describe {
+  fn describe by show_version
+  fn rank(self) { self.major * 100 + self.minor }
+}
+
+impl Release: Describe {
+  fn describe(self) { "#{Describe.describe(self.version)}: #{self.notes}" }
+  fn rank by self.version.rank
+}
+
+fn main() {
+  r = Release(version: Version(major: 0, minor: 30), notes: "generators")
+  dbg(r.describe()) # "v0.30: generators"
+  dbg(r.rank()) # 30
+  ()
+}
+```
+
+`by` の右には、関数の値（`show_version`）か、メソッドの参照（`self.version.rank`）を書きます。ハンドラの操作も同じ形で任せられます（[エフェクトとハンドラ](/guide/effects/#操作をほかに任せる)）。
 
 ## 呼び出しと制約
 
@@ -122,8 +158,9 @@ derive に並べた Trait の実装を、コンパイラが型の構造から作
 | Ord | `<` `<=` `>` `>=` | 書ける |
 | Show | 文字列の補間 | 書ける |
 | Immediate | 効果が中断しないこと | 書けない（自動で判定） |
+| Pure | エフェクトを使わないこと | 書けない（自動で判定） |
 
-Eq、Ord、Show は Prelude にあり、import なしで使えます。関数型はこの3つのどれも満たしません。Map と Set のキーには Ord を求めます。Immediate は効果の集合に掛ける制約です（[中断する操作](/guide/suspend/)、[外部関数](/guide/external/)）。
+Eq、Ord、Show は Prelude にあり、import なしで使えます。関数型はこの3つのどれも満たしません。Map と Set のキーには Ord を求めます。Immediate と Pure は効果の集合に掛ける制約です（[中断する操作](/guide/suspend/)）。
 
 関連型、高カインド型への Trait、実行時の動的ディスパッチ、`Add` のような演算子ごとの Trait はありません。
 
@@ -197,7 +234,7 @@ fn main() {
 }
 ```
 
-- Int、Int64、String、Bool は Eq、Ord、Show を満たします。Float は Eq と Show を満たし、Ord は満たしません。
+- Int、Int64、UInt8、UInt、UInt64、String、Bool は Eq、Ord、Show を満たします。Float は Eq と Show を満たし、Ord は満たしません。
 - タプル、List、Option は、要素の型が満たす Trait を満たします。Ord は辞書式に比べます（`[1, 2] < [1, 3]` は True）。
 - String の大小は Unicode のコードポイントの辞書式の順です。
 - Float の `<` などは Ord を通らない組み込みの演算子で、IEEE 754 の比較に従います（`NaN` との比較はすべて False）。Float の全順序が要るときは `List.sort_by(xs, Float.compare)` のように `Float.compare` を渡します。

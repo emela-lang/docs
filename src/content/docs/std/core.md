@@ -1,6 +1,6 @@
 ---
 title: Prelude と core
-description: import なしで使える Prelude と、Bool、Int、Int64、Float、String、List、Option のモジュール
+description: import なしで使える Prelude と、Bool、Int、Int64、符号なし整数、Float、String、List、Option のモジュール
 ---
 
 Prelude と core は import なしで使える標準ライブラリです。Prelude の名前は修飾なしで書き、core のモジュールの関数は `List.map` のようにモジュール名で修飾して呼びます。どれも純粋で、ホストに触れません。
@@ -14,7 +14,7 @@ fn main() {
 }
 ```
 
-関数の一覧は API リファレンスの [Prelude](/std/api/prelude/)、[Bool](/std/api/bool/)、[Int](/std/api/int/)、[Int64](/std/api/int64/)、[Float](/std/api/float/)、[String](/std/api/string/)、[List](/std/api/list/)、[Option](/std/api/option/) にあります。
+関数の一覧は API リファレンスの [Prelude](/std/api/prelude/)、[Bool](/std/api/bool/)、[Int](/std/api/int/)、[Int64](/std/api/int64/)、[UInt8](/std/api/uint8/)、[UInt](/std/api/uint/)、[UInt64](/std/api/uint64/)、[Float](/std/api/float/)、[String](/std/api/string/)、[List](/std/api/list/)、[Option](/std/api/option/)、[Result](/std/api/result/) にあります。
 
 ## Prelude
 
@@ -22,7 +22,7 @@ Prelude の名前は、どのモジュールからも import なしで見えま�
 
 | 分類 | 名前 |
 |---|---|
-| 型 | `Int` `Int64` `Float` `Bool` `String` `Never` `List` `Option` `Ordering` |
+| 型 | `Int` `Int64` `UInt8` `UInt` `UInt64` `Float` `Bool` `String` `Never` `List` `Option` `Ordering` `Result` |
 | 構成子 | `True` `False` `Some` `None` `Less` `Equal` `Greater` |
 | Trait | `Eq` `Ord` `Show` |
 | 関数 | `panic` `todo` `dbg` `inspect` |
@@ -32,7 +32,7 @@ Prelude の名前は、どのモジュールからも import なしで見えま�
 
 `dbg` と `inspect` はどちらも値を見るためのものです。
 
-- `dbg(value)` は値の表示を標準エラーに1行書き、値をそのまま返します。Show を求めず、Show のない型の値も構成子の形で表示します。出力は副作用ですが、デバッグ用の例外として `use` に出さず、式の途中に挟めます（`xs |> dbg |> List.length`）。
+- `dbg(value)` は値の表示を標準エラーに1行書き、値をそのまま返します。Show を求めず、Show のない型の値も構成子の形で表示します。式の途中に挟めます（`xs |> dbg |> List.length`）。標準エラーに書くので R に `Io` が入ります。`Io` はホストが与えるので `uses` に書かなくても使えますが、`uses {}` と書いた関数や const では使えません（E4301）。
 - `inspect(value)` は Show による表示を String で返します。いちばん外側の String も `"` で囲みます。
 
 ```emela check
@@ -50,17 +50,17 @@ fn main() {
 
 ## 数値
 
-`Int` は32ビット、`Int64` は64ビットの符号付き整数で、`Float` は IEEE 754 の倍精度です。整数のリテラルは、文脈が Int64 か Float を求めればその型になります。型の間の変換は暗黙には行わず、`Float.from_int`、`Int64.from_int` と丸めの関数（`Float.floor`、`ceil`、`round`、`truncate`）で明示します。
+`Int` は32ビット、`Int64` は64ビットの符号付き整数で、`UInt8`、`UInt`、`UInt64` は8、32、64ビットの符号なし整数、`Float` は IEEE 754 の倍精度です。整数のリテラルは、文脈がほかの整数の型を求めればその型になります。Float にはならないので `1.0` と書きます。型の間の変換は暗黙には行わず、`Float.from_int`、`Int64.from_int` と丸めの関数（`Float.floor`、`ceil`、`round`、`truncate`）で明示します。
 
 | 項目 | 規則 |
 |---|---|
-| 整数のあふれ | 2の補数で巻き戻る。defect にはならない |
+| 整数のあふれ | 2の補数で巻き戻る（符号なしは 2 のビット数乗で割った余り）。defect にはならない |
 | 整数の除算 | 0 の方向へ切り捨てる。剰余の符号は被除数に従う（`-7 / 2` は -3、`-7 % 2` は -1） |
 | 整数のゼロ除算 | defect |
 | Float のゼロ除算 | IEEE のとおり無限大か NaN。`%` の符号は被除数に従う |
 | Float から Int への丸め | 結果が Int の範囲の外か、NaN か ±Infinity なら defect |
 
-あふれを検出したいときは `Int.checked_add` を使います。ビット演算の演算子はなく、`Int.bit_and` などの関数をパイプでつなぎます。数値の意味はどのターゲットでも同じです（[ターゲット](/reference/targets/)）。
+あふれを検出したいときは `Int.checked_add` を使います。符号なし整数には `checked_add` と `checked_sub` があります。Int と Int64 の最小値と最大値は、`import Int.{MIN, MAX}` のように取り込める定数です。ビット演算の演算子はなく、`Int.bit_and` などの関数をパイプでつなぎます。数値の意味はどのターゲットでも同じです（[ターゲット](/reference/targets/)）。
 
 ```emela check
 fn average(xs: List[Int]) -> Float {
@@ -150,6 +150,10 @@ fn main() {
   _ = dbg(name) # "no author"
 }
 ```
+
+## Result
+
+`Result[A, E]` は、成功の値かエラーを持つ Prelude の enum です。`ok`、`err`、`or`、`is_ok`、`is_err` の関数があります。エラーは `fail` と `escape` で扱うのがふつうで、Result は[実験的な機能の `option-error-operators`](/guide/experimental/#option-error-operators)が作る値の型として使います。
 
 ## Bool
 

@@ -31,7 +31,7 @@ fn show(day: String) {
 }
 
 fn main() {
-  with Process {
+  with Process() {
     console <- Console
     fs <- FileSystem
     console.print_line(String.trim(show("monday")))
@@ -70,7 +70,7 @@ no notes in notes/monday.txt
 - UTF-8 として読めないファイルは、置換文字に置き換えずに InvalidText で失敗します。読んで書き戻したときに中身が壊れないようにするためです。先頭の BOM は残します。
 - 相対パスはプロセスの現在のディレクトリから解きます。正規化（`..` の解決）、絶対パスへの変換、`~` の展開はしません。
 
-操作がすべて `suspend fn` なのは、同期の API だと読み書きの間すべてのタスクが止まるからです。そのため外部関数のコールバックの中では FileSystem を使えません。コールバックからは Deferred でタスクに合図を送り、タスクの側でファイルを扱います（[State と Task](/std/state-task/)）。
+操作がすべて `suspend fn` なのは、同期の API だと読み書きの間すべてのタスクが止まるからです。読み書きの間も、ほかのタスクは走れます。
 
 ## エラー
 
@@ -88,9 +88,9 @@ no notes in notes/monday.txt
 
 ## ハンドラ
 
-`SystemFileSystem` はホストのファイルシステムを使う本物のハンドラで、`Std.Process` の `Process` に入っています。Async と ProcessHost に依存し、状態を持ちません。FileSystemFailure の `message` の文言はターゲットで違います。
+`SystemFileSystem` はホストのファイルシステムを使う本物のハンドラで、`Std.Process` の `Process` に入っています。Async とホスト種別 ProcessHost に依存し、状態を持ちません。FileSystemFailure の `message` の文言はターゲットで違います。
 
-`TestFileSystem` はテスト用のハンドラで、ファイルとディレクトリを `State[TestFiles]` に置き、その場で再開します。ディスクに触れずにテストできます。
+`TestFileSystem` はテスト用のハンドラで、ファイルとディレクトリを `State[TestFiles]` に置き、その場で答えます。ディスクに触れずにテストできます。
 
 - `TestFiles(files:, directories:)` の `files` は、パスと中身の組をパスの順に並べたものです。
 - `directories` にあるものと、`files` と `directories` のパスの祖先がディレクトリです。`a/b/c.txt` があれば `a` と `a/b` はディレクトリです。
@@ -112,27 +112,25 @@ fn copy(from: String, to: String) {
 @test
 fn copies_a_file() {
   start = TestFiles(files: [("in/a.txt", "x\ny")], directories: ["out"])
-  (n, TestFiles(files:, directories:)) = State.run(start, || {
-    with TestFileSystem { copy("in/a.txt", "out/a.txt") }
-  })
-  assert n == 2
-  assert files == [("in/a.txt", "x\ny"), ("out/a.txt", "x\ny")]
-  assert directories == ["out"]
+  disk <- State[TestFiles]
+  with State(start), TestFileSystem {
+    assert copy("in/a.txt", "out/a.txt") == 2
+    TestFiles(files:, directories:) = disk.get()
+    assert files == [("in/a.txt", "x\ny"), ("out/a.txt", "x\ny")]
+    assert directories == ["out"]
+  }
 }
 
 @test
 fn a_missing_file_is_reported() {
-  start = TestFiles(files: [], directories: [])
-  (result, _) = State.run(start, || {
-    with TestFileSystem {
-      Some(copy("in/a.txt", "out/a.txt")) escape { FileNotFound(..) -> None }
-    }
-  })
-  assert result == None
+  with State(TestFiles(files: [], directories: [])), TestFileSystem {
+    result = Some(copy("in/a.txt", "out/a.txt")) escape { FileNotFound(..) -> None }
+    assert result == None
+  }
 }
 ```
 
-State と `State.run` は [State と Task](/std/state-task/) に、テストの書き方は [テスト](/guide/testing/) にあります。
+State は [State と Task](/std/state-task/) に、テストの書き方は [テスト](/guide/testing/) にあります。
 
 ## Std.Path
 

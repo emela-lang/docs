@@ -12,10 +12,12 @@ order: 4
 
 `next_id` は呼ぶたびに状態の番号を返し、1つ進めます。`uses { State[Int] }` と書いたとおり、状態に触ることが型に出ています。
 
-状態の置き場所は `State.run(初期値, || 本体)` が作ります。本体を実行して、本体の値と最後の状態の組を返します。`State.run` の外からは状態が見えないので、`main` は `State` を使う関数になりません。2回目の `State.run` は 100 から数え直しています。
+状態の置き場所は、`with` の項目に書いた `State(初期値)` が作ります。エフェクトと同じ名前の、標準ライブラリのハンドラです。状態は `with` の本体の中にだけあり、本体の値として `st.get()` を返せば、最後の状態を外へ渡せます。2つ目の `with` は 100 から数え直しています。
+
+`State` のように初期値を取るハンドラは、開くときに括弧を付けます。操作だけを持つハンドラ（前のページまでの `English` や `SystemConsole` など）には付けません。
 
 > **試してみよう**
-> `State.run(1, ...)` の `1` を変えてみてください。`next_id` の `st.set(id + 1)` を消すとどうなるかも見てください。
+> `State(1)` の `1` を変えてみてください。`next_id` の `st.set(id + 1)` を消すとどうなるかも見てください。
 
 ```emela check tour
 import Std.State.{State}
@@ -33,10 +35,14 @@ fn label_all(names: List[String]) -> List[String] {
 
 fn main() {
   names = ["alice", "bob", "carol"]
-  (labels, next) = State.run(1, || label_all(names))
-  dbg(labels)
-  dbg(next)
-  dbg(State.run(100, || label_all(["dave"])))
+  with State(1) {
+    st <- State[Int]
+    dbg(label_all(names))
+    dbg(st.get())
+  }
+  with State(100) {
+    dbg(label_all(["dave"]))
+  }
   ()
 }
 ```
@@ -45,5 +51,5 @@ fn main() {
 $ emela run main.emel
 ["1: alice", "2: bob", "3: carol"]
 4
-(["100: dave"], 101)
+["100: dave"]
 ```

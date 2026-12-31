@@ -226,7 +226,7 @@ fn main() {
 
 ## 予約語
 
-`fn`、`type`、`if`、`match`、`use`、`with` など25個の予約語は、識別子に使えません。`return`、`while`、`let`、`var`、`try` なども将来のために確保してあります。
+`fn`、`type`、`if`、`match`、`use`、`with` など29個の予約語は、識別子に使えません。`return`、`while`、`let`、`var`、`try` なども将来のために確保してあります。
 
 ```emela check=error
 fn main() {
