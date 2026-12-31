@@ -1,6 +1,6 @@
 ---
 title: State
-description: 書き換える状態もエフェクトで持つ
+description: 書き換える状態もエフェクトで持ち、使う関数に能力を渡す
 order: 4
 ---
 
@@ -10,38 +10,34 @@ order: 4
 - `set(value)` は状態を `value` にする
 - `update(f)` は状態に関数 `f` を適用する
 
-`next_id` は呼ぶたびに状態の番号を返し、1つ進めます。`uses { State[Int] }` と書いたとおり、状態に触ることが型に出ています。
+状態は `with ids = State(1) { 本体 }` で作ります。`State(1)` は、初期値が 1 の状態を用意するハンドラです。このように値を受け取って何かを用意するハンドラには括弧を付け、操作だけを持つ `English` のようなハンドラには付けません。
 
-状態の置き場所は、`with` の項目に書いた `State(初期値)` が作ります。エフェクトと同じ名前の、標準ライブラリのハンドラです。状態は `with` の本体の中にだけあり、本体の値として `st.get()` を返せば、最後の状態を外へ渡せます。2つ目の `with` は 100 から数え直しています。
+`with` の項目に `ids = ` と名前を付けると、`ids` はその状態を使うための値になります。これを能力と呼びます。関数には引数で渡し、型は `use State[Int]` と書きます。`next_id` は呼ぶたびに今の番号を返し、1つ進めます。
 
-`State` のように初期値を取るハンドラは、開くときに括弧を付けます。操作だけを持つハンドラ（前のページまでの `English` や `SystemConsole` など）には付けません。
+能力はどの状態を指すかが決まっているので、同じ型の状態を2つ並べても混ざりません。右の `users` と `orders` は別々に数えています。状態は `with` の本体の中にだけあり、能力をその外へ持ち出すとコンパイルエラーになります。
 
 > **試してみよう**
-> `State(1)` の `1` を変えてみてください。`next_id` の `st.set(id + 1)` を消すとどうなるかも見てください。
+> `State(100)` の `100` を変えてみてください。`next_id` の `ids.set(id + 1)` を消すとどうなるかも見てください。
 
 ```emela check tour
 import Std.State.{State}
 
-fn next_id() -> Int uses { State[Int] } {
-  st <- State[Int]
-  id = st.get()
-  st.set(id + 1)
+fn next_id(ids: use State[Int]) -> Int {
+  id = ids.get()
+  ids.set(id + 1)
   id
 }
 
-fn label_all(names: List[String]) -> List[String] {
-  List.map(names, |name| "#{next_id()}: #{name}")
+fn label_all(names: List[String], ids: use State[Int]) -> List[String] {
+  List.map(names, |name| "#{next_id(ids)}: #{name}")
 }
 
 fn main() {
-  names = ["alice", "bob", "carol"]
-  with State(1) {
-    st <- State[Int]
-    dbg(label_all(names))
-    dbg(st.get())
-  }
-  with State(100) {
-    dbg(label_all(["dave"]))
+  with users = State(1), orders = State(100) {
+    dbg(label_all(["alice", "bob", "carol"], users))
+    dbg(label_all(["book"], orders))
+    dbg(users.get())
+    dbg(orders.get())
   }
   ()
 }
@@ -50,6 +46,7 @@ fn main() {
 ```console
 $ emela run main.emel
 ["1: alice", "2: bob", "3: carol"]
+["100: book"]
 4
-["100: dave"]
+101
 ```

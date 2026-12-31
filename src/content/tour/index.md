@@ -12,12 +12,12 @@ Emela ツアーへようこそ。Emela の機能を、1ページに1つずつ見
 
 ツアーは6章あります。
 
-1. 基本: 値、束縛、関数、パイプ、再帰
+1. 基本: 値、束縛、関数、パイプ、再帰、loop
 2. データ: type、enum、match、List、Option
 3. エラー: fail、fails、escape
 4. エフェクト: effect と handler、エフェクトの別名と uses、State、ハンドラの差し替え
 5. 並行処理: 待つ操作、タスク、race と timeout、Tasks
-6. その先へ: モジュール、Trait、次に読むもの
+6. その先へ: モジュール、Trait、for とジェネレータ、次に読むもの
 
 ## 最初のプログラム
 
